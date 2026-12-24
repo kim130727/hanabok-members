@@ -1,18 +1,30 @@
-import { StrictMode, useMemo, useState } from "react";
+import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { RotateCcw, ShieldCheck, UserCheck, Users, Zap } from "lucide-react";
+import { RotateCcw, ShieldCheck, Type, UserCheck, Users, Zap } from "lucide-react";
 import { LinkReviewPanel, MembersWorkspace, MyMemberPanel } from "../src";
 import { createHanabokMembersDemoSuite, DEMO_PROFILES, type DemoRole } from "./adapters/demo";
 import "./demo.css";
 
 type DemoView = "mine" | "review" | "workspace";
+type DemoFont = "gothic" | "myungjo" | "script";
+
+const DEMO_FONTS: ReadonlyArray<{ id: DemoFont; label: string }> = [
+  { id: "gothic", label: "김정철고딕" },
+  { id: "myungjo", label: "김정철명조" },
+  { id: "script", label: "김정철필기" },
+];
 
 function DemoApp() {
   const [suite, setSuite] = useState(() => createHanabokMembersDemoSuite());
   const [role, setRole] = useState<DemoRole>("MEMBER");
   const [view, setView] = useState<DemoView>("mine");
+  const [font, setFont] = useState<DemoFont>("gothic");
   const [syncTick, setSyncTick] = useState(0);
   const [bannerNote, setBannerNote] = useState("");
+
+  useEffect(() => {
+    document.documentElement.dataset.demoFont = font;
+  }, [font]);
 
   const profile = DEMO_PROFILES[role];
   const workspaceApi = useMemo(() => suite.workspaceForRole(role), [suite, role]);
@@ -45,7 +57,7 @@ function DemoApp() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900" data-demo-font={font}>
       <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -61,6 +73,27 @@ function DemoApp() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="서체 선택">
+                <span className="inline-flex items-center gap-1 px-2 text-xs font-semibold text-slate-500">
+                  <Type className="w-3.5 h-3.5" />
+                  서체
+                </span>
+                {DEMO_FONTS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setFont(item.id)}
+                    aria-pressed={font === item.id}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      font === item.id
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={handleSimulateConflict}

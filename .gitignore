@@ -5,6 +5,7 @@ dist-demo/
 *.tsbuildinfo
 .env
 .env.*
+!.env.example
 .wrangler/
 .DS_Store
 Thumbs.db

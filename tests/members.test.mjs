@@ -23,6 +23,9 @@ const errorsDataUrl = "data:text/javascript;base64," + Buffer.from(errorsJs).toS
 const demoMod = await loadTsModule("../demo/adapters/demo.ts", [
   [/from "\.\.\/\.\.\/src\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
 ]);
+const firebaseMod = await loadTsModule("../demo/adapters/firebase.ts", [
+  [/from "\.\.\/\.\.\/src\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
+]);
 const hostAdapterMod = await loadTsModule("../src/adapters/hostAdapter.ts", [
   [/from "\.\.\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
 ]);
@@ -192,4 +195,98 @@ test("host adapter: routes, CSRF header, and HTTP status error mapping", async (
   assert.equal(pending[0].request_id, 5);
 
   await assert.rejects(wsPort.listPastoralCare(), (err) => err.code === "FORBIDDEN");
+});
+
+test("firebase adapter scaffold: env parsing and v1 contract (link, minor masking, 409 conflict)", async () => {
+  const {
+    readFirebaseConfigFromEnv,
+    createFirebaseMembersPort,
+    createFirebaseLinkReviewPort,
+    createFirebaseMembersWorkspacePort,
+  } = firebaseMod;
+
+  assert.equal(readFirebaseConfigFromEnv({ VITE_DEMO_BACKEND: "memory" }), null);
+  assert.equal(readFirebaseConfigFromEnv({ VITE_DEMO_BACKEND: "firebase" }), null);
+  const cfg = readFirebaseConfigFromEnv({
+    VITE_DEMO_BACKEND: "firebase",
+    VITE_FIREBASE_API_KEY: "test-key",
+    VITE_FIREBASE_AUTH_DOMAIN: "demo.firebaseapp.com",
+    VITE_FIREBASE_PROJECT_ID: "demo-project",
+    VITE_FIREBASE_APP_ID: "1:123:web:abc",
+    VITE_FIREBASE_CHURCH_ID: "3",
+  });
+  assert.equal(cfg?.churchId, 3);
+
+  // In-memory FirestoreDriver mock to verify contract parity without Firebase SDK
+  const store = new Map();
+  const counters = new Map();
+  const driver = {
+    async getDoc(col, id) {
+      const val = store.get(`${col}/${id}`);
+      return val ? structuredClone(val) : null;
+    },
+    async listDocs(col) {
+      const prefix = `${col}/`;
+      const out = [];
+      for (const [key, val] of store.entries()) {
+        if (key.startsWith(prefix)) {
+          out.push({ ...structuredClone(val), _docId: key.slice(prefix.length) });
+        }
+      }
+      return out;
+    },
+    async setDoc(col, id, data) {
+      store.set(`${col}/${id}`, structuredClone(data));
+    },
+    async nextNumericId(name) {
+      const next = (counters.get(name) || 0) + 1;
+      counters.set(name, next);
+      return next;
+    },
+  };
+
+  const pastorWs = createFirebaseMembersWorkspacePort({
+    churchId: 1,
+    userId: 1,
+    displayName: "김목사",
+    role: "PASTOR",
+    driver,
+  });
+  const created = await pastorWs.createMember({
+    name: "홍예시",
+    address: "초기주소 1",
+    phone: "010-0000-1111",
+    is_minor: false,
+  });
+  const minor = await pastorWs.createMember({
+    name: "아동예시",
+    phone: "010-0000-2222",
+    email: "child@example.invalid",
+    is_minor: true,
+  });
+  assert.equal(minor.phone, "");
+  assert.equal(minor.email, "");
+
+  const mine = createFirebaseMembersPort({
+    churchId: 1,
+    userId: 7,
+    displayName: "신청자",
+    role: "MEMBER",
+    driver,
+  });
+  const review = createFirebaseLinkReviewPort({ churchId: 1, role: "PASTOR", driver });
+
+  assert.deepEqual(await mine.readMine(), { state: "UNLINKED" });
+  await mine.requestLink();
+  const [req] = await review.pending();
+  await review.decide(req.request_id, { approve: true, member_id: created.id });
+
+  const linked = await mine.readMine();
+  assert.equal(linked.state, "LINKED");
+  const saved = await mine.changeMyAddress("변경주소 2", linked.member.updated_at);
+  assert.equal(saved.address, "변경주소 2");
+  await assert.rejects(
+    mine.changeMyAddress("오래된 수정", linked.member.updated_at),
+    (err) => err.code === "CONFLICT",
+  );
 });
