@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "../src/styles/members.css";
+
+@theme {
+  --color-forest: #166349;
+  --color-paper: #fff7eb;
+  --color-marigold: #f49a32;
+  --color-indigo-50: #eaf6ef;
+  --color-indigo-100: #d7efe1;
+  --color-indigo-200: #b3dfc6;
+  --color-indigo-300: #84bf9e;
+  --color-indigo-400: #459675;
+  --color-indigo-500: #207c59;
+  --color-indigo-600: var(--color-forest);
+  --color-indigo-700: #11553d;
+  --color-indigo-800: #0e4533;
+  --color-indigo-900: #103929;
+  --color-indigo-950: #08281e;
+  --color-slate-50: #f6f8f5;
+  --color-slate-100: #edf2ee;
+  --color-slate-200: #dfe7e1;
+  --color-slate-300: #c5d2ca;
+  --color-slate-500: #596d62;
+  --color-slate-600: #495d53;
+  --color-slate-700: #344b40;
+  --color-slate-800: #233b30;
+  --color-slate-900: #182e25;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+    background: #f6f8f5;
+    color: #182e25;
+  }
+
+  button:enabled {
+    cursor: pointer;
+  }
+}

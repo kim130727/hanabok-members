@@ -1,0 +1,67 @@
+/*
+ * Scoped styles for @hanabok/members.
+ * All selectors are rooted under .hanabok-members so host typography,
+ * buttons, and global color tokens are never overwritten.
+ */
+.hanabok-members {
+  --hm-forest: var(--color-forest, #166349);
+  --hm-forest-dark: var(--color-indigo-700, #11553d);
+  --hm-forest-soft: var(--color-indigo-50, #eaf6ef);
+  --hm-forest-border: var(--color-indigo-200, #b3dfc6);
+  --hm-surface: #ffffff;
+  --hm-surface-muted: var(--color-slate-50, #f6f8f5);
+  --hm-border: var(--color-slate-200, #dfe7e1);
+  --hm-border-strong: var(--color-slate-300, #c5d2ca);
+  --hm-text: var(--color-slate-900, #182e25);
+  --hm-text-muted: var(--color-slate-500, #596d62);
+  color: var(--hm-text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.hanabok-members .hm-card {
+  background: var(--hm-surface);
+  border: 1px solid var(--hm-border);
+  border-radius: 1rem;
+  box-shadow: 0 5px 18px rgba(32, 66, 45, 0.03);
+}
+
+.hanabok-members .hm-card-accent {
+  background: var(--hm-surface);
+  border: 1px solid var(--hm-forest-border);
+  border-radius: 1rem;
+  box-shadow: 0 5px 18px rgba(22, 99, 73, 0.06);
+}
+
+.hanabok-members .hm-btn-primary {
+  background: var(--hm-forest);
+  color: #ffffff;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  transition: background-color 120ms ease;
+}
+
+.hanabok-members .hm-btn-primary:hover:not(:disabled) {
+  background: var(--hm-forest-dark);
+}
+
+.hanabok-members .hm-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hanabok-members .hm-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--hm-forest-soft);
+  color: var(--hm-forest-dark);
+}
+
+.hanabok-members :focus-visible {
+  outline: 3px solid var(--hm-forest);
+  outline-offset: 2px;
+}

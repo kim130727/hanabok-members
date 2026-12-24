@@ -1,0 +1,82 @@
+# 하나복교적(`hanabok-members`) 이관 대상 인벤토리 (`MIGRATION_INVENTORY.md`)
+
+- **작성일**: 2026-12-24
+- **원본 저장소**: `C:\projects\saenuree3` (읽기 전용 참조, 기준 커밋 `643c5c7`)
+- **대상 저장소**: `C:\projects\hanabok-members` (초기 버전 `v0.1.0`)
+- **공통 규격 해시 (SHA-256)**:
+  - `contracts/v1/ports.ts`: `4C9A4EB45C5C1737A15F7E3E5FC0FF3B24E67A5A15A6103EA999D49A459F444B`
+  - `contracts/v1/demo.ts`: `833826B41E1C9F467C6BE0BB95A54BE000402CF0CEFC8A8866205E21745EA31A`
+  - `contracts/v1/routes.json`: `5D5239A0F114350F98CDA2470F2AE46FD3AF54D43E80171EB321F27BECAC8570`
+
+---
+
+## 1. 분류 기준
+
+- **원본 그대로 복사**: 수정 없이 동일하게 복사
+- **복사 후 독립 프로젝트에 맞게 수정**: 원본 소스를 기반으로 어댑터 주입/스타일 스코프/패키지 경계에 맞게 수정
+- **공통 컴포넌트로 분리**: 호스트와 독립 데모 모두 재사용할 수 있도록 패키지 공개 컴포넌트로 분리
+- **API Adapter로 대체**: 호스트의 Django REST/JSON API 호출을 추상화한 어댑터로 분리
+- **Mock API로 대체**: 독립 정적 데모 및 테스트용 메모리 어댑터로 대체 (배포 패키지 제외)
+- **Django 호스트에서 유지**: 인증, 권한, DB 모델, 감사 로그, 파일 저장 등은 `saenuree3` 호스트에 유지
+- **참고용 문서**: 기획·아키텍처·규격·의사결정 문서
+- **이관 제외**: 보안/운영 파일, 타 제품 전용 소스, 빌드 산출물 등
+
+---
+
+## 2. 프론트엔드 및 공통 규격 파일 목록
+
+| 원본 경로 (`saenuree3`) | 분류 | 이관 대상 경로 (`hanabok-members`) | 비고 |
+|---|---|---|---|
+| `contracts/v1/ports.ts` | 원본 그대로 복사 | `src/contracts/ports.ts` | `HostContext`, `MyMember`, `LinkState`, `MembersPort`, `LinkReviewPort` 등 공통 규격 고정 |
+| `contracts/v1/demo.ts` | 복사 후 독립 프로젝트에 맞게 수정 | `demo/adapters/demo.ts` | `createMembersDemo()` 원본 유지 + 워크스페이스 전체 시연용 `createMembersWorkspaceDemo()` 확장 (패키지 배포 제외) |
+| `contracts/v1/routes.json` | 참고용 문서 / API Adapter로 대체 | `src/adapters/hostAdapter.ts` | `members:*` 및 제안 경로(`/api/v1/members/me/`, `link-requests/`) 매핑 기준 |
+| `frontend/src/features/members/MembersWorkspace.tsx` | 복사 후 독립 프로젝트에 맞게 수정 / 공통 컴포넌트로 분리 | `src/components/MembersWorkspace.tsx` | 기존 검색/필터/요약/등록/상세/가져오기/출석/목양 UI 100% 보존 + 직접 `fetch`/CSRF 제거 후 `MembersWorkspacePort` 주입, 수정·세대·목장·새가족·양육 UI 보강 |
+| `frontend/src/eapproval/Members.tsx` | 참고용 문서 / 공통 컴포넌트로 분리 | `src/components/MyMemberPanel.tsx` | 기존 프로필 양육과정(`풍삶초`, `풍삶첫`, `풍삶기`, `이끄미`) 항목 참고. 결재 위원장(`CHAIR`) 관리는 `hanabok-erp`/호스트 영역 유지 |
+| `frontend/src/api/client.ts` | API Adapter로 대체 | `src/adapters/hostAdapter.ts` | `apiRequest`, CSRF 헤더 처리 및 FormData 업로드 패턴을 `createHostMembersAdapter`로 분리 |
+| `frontend/src/types/workspace.ts` | 복사 후 독립 프로젝트에 맞게 수정 | `src/contracts/workspace.ts` | 교적·회원·조직 관련 타입만 추출·정리 (Office/ERP/Bulletin 타입 제외) |
+| `frontend/src/index.css` | 복사 후 독립 프로젝트에 맞게 수정 | `src/styles/members.css`, `demo/demo.css` | 새누리3교회 디자인 토큰(`--color-forest`, `--color-indigo-*`, `--color-slate-*`, Pretendard/Noto Sans KR) 보존. 패키지 스타일은 `.hanabok-members` 루트로 스코프 제한 |
+| `frontend/tests/hanabok.test.mjs` | 복사 후 독립 프로젝트에 맞게 수정 | `tests/members.test.mjs` | `createMembersDemo()` 테스트 케이스 전부 유지 + 워크스페이스·어댑터·패키지 경계 테스트 추가 |
+| `frontend/package.json` | 복사 후 독립 프로젝트에 맞게 수정 | `package.json` | `@hanabok/members@0.1.0`, React/React-DOM `peerDependencies`, `lucide-react` 유지. Office 전용 패키지(`@rhwp/*`, `@betteroffice/*`, `pptxgenjs`, `pdf-lib` 등) 제외 |
+| `frontend/vite.config.ts` | 복사 후 독립 프로젝트에 맞게 수정 | `vite.lib.config.ts`, `vite.demo.config.ts` | 라이브러리 빌드(`dist/`)와 정적 데모 빌드(`dist-demo/`) 분리. Django 프록시 제거 |
+| `frontend/tsconfig.json` | 복사 후 독립 프로젝트에 맞게 수정 | `tsconfig.json`, `tsconfig.build.json` | 엄격 타입 검사(`strict: true`) 유지 + `.d.ts` 생성용 빌드 설정 추가 |
+| `frontend/index.html` | 복사 후 독립 프로젝트에 맞게 수정 | `index.html` | 정적 데모 진입점 (`/demo/main.tsx`), PWA manifest/운영 아이콘 경로 제거 |
+| `frontend/src/features/erp/*`, `frontend/src/adapters/office/*`, `frontend/src/components/*Editor*`, `frontend/src/devstudio/*`, `frontend/src/eapproval/*` | 이관 제외 | — | Office, ERP, DevStudio, 전자결재 전용 소스 |
+| `frontend/public/bulletin.png`, `frontend/public/saenuree3.jpg`, `frontend/public/manifest.webmanifest` | 이관 제외 | — | 특정 교회 운영 자산 및 호스트 PWA 설정 (독립 제품은 교회 중립 자산 유지) |
+| `frontend/worker/*`, `wrangler.jsonc` | 이관 제외 | — | 운영 Cloudflare Worker 라우팅 및 계정 설정 |
+
+---
+
+## 3. 백엔드(Django) 분석 대상 목록 (호스트 유지 · 업무 규칙 참조)
+
+| 원본 경로 (`saenuree3`) | 분류 | 분석 결과 및 이관 반영 사항 |
+|---|---|---|
+| `backend/members/models.py` | Django 호스트에서 유지 | `Member`(Status 6종, Gender, `is_minor`, `user` 선택적 1:1), `Household`, `HouseholdMembership`, `MemberRelationship`, `MembershipHistory`, `ChurchGroup`, `GroupMembership`, `MemberDepartment`, `MemberImportBatch`/`Row`, `NewcomerTrack`, `AttendanceSession`/`Record`, `PastoralCare`, `EducationHistory`, `VolunteerHistory` 도메인 모델 분석 완료 → `src/contracts/workspace.ts` 및 Mock API에 반영 |
+| `backend/members/permissions.py` | Django 호스트에서 유지 | `can_manage_members`(CHURCH_ADMIN/PASTOR/MINISTER/superuser), `can_view_member`(관리자 또는 본인 `member.user_id == user.id`, 가족관계만으로 타인 열람 불가), `can_import_members`(admin/PASTOR), `can_manage_pastoral_care` / `can_view_pastoral_care`(PASTOR_ONLY/ASSIGNED_ONLY/MINISTRY_STAFF) 규칙을 데모 역할 권한 시뮬레이션에 반영 |
+| `backend/members/services.py` | Django 호스트에서 유지 | 교적번호 자동 채번(`MYYYY-NNNN`), CSV/XLSX 헤더 별칭 매핑 및 중복 검사(교적번호 또는 성명+연락처 일치), 감사로그 PII 원문 비기록 규칙 분석 → Mock 가져오기 파서/검증기에 동일 규칙 반영 |
+| `backend/members/views.py` | Django 호스트에서 유지 | 10개 API 엔드포인트 입출력 스키마 및 아동 연락처 마스킹(`phone=""`, `email=""`), 새가족 `REGISTERED`/`GROUP_ASSIGNED` 도달 시 `Member.status` → `ACTIVE` 자동 전환 규칙 반영 |
+| `backend/members/urls.py` | Django 호스트에서 유지 | `/api/v1/members/` 하위 URL 구조를 `src/adapters/hostAdapter.ts`에 매핑 |
+| `backend/members/tests.py` | Django 호스트에서 유지 | 아동 마스킹, 타인/가족 열람 차단, CSV 스테이징/중복/오류/반영, 새가족 상태 전이, 출석/목양 권한 격리 시나리오를 프론트엔드 테스트(`tests/members.test.mjs`)에 대응 반영 |
+| `backend/accounts/models.py` | Django 호스트에서 유지 | `Profile`(`full_name`, `phone`, `pungsam_cho`/`first`/`gi`, `leader_course`, `leader_status`, `role` 캐시) 구조 확인. 생년월일/개인주소는 `Profile`에 추가하지 않고 `Member`를 단일 원본으로 사용 |
+| `backend/accounts/views.py`, `forms.py` | Django 호스트에서 유지 | 기존 로그인/회원가입/비밀번호 변경/프로필 수정 흐름 보존 확인. 마이페이지와 교적 통합은 `MembersPort`(`/api/v1/members/me/`)를 통해 점진 연계 |
+| `backend/workspace/models.py` | Django 호스트에서 유지 | `Church`, `Department`, `DepartmentMembership`(업무 권한) 구조 확인. 교적의 `MemberDepartment`(사역 소속)와 엄격히 구분 |
+| `backend/workspace/permissions.py` | Django 호스트에서 유지 | `is_workspace_admin`, `get_user_roles` 권한 판정 원칙(`Profile.role` 단독 판정 금지) 확인 |
+| `backend/workspace/test_hanabok_contracts.py` | Django 호스트에서 유지 | 단일 세션 및 `members:api_members`, `members:api_pastoral_care` 계약 동작 확인 |
+
+---
+
+## 4. 문서 및 보안 제외 대상
+
+| 대상 | 분류 | 비고 |
+|---|---|---|
+| `docs/HANABOK_PLAN.md`, `HANABOK_ARCHITECTURE.md`, `HANABOK_API_CONTRACTS.md`, `HANABOK_VERSION_POLICY.md`, `HANABOK_MEMBERS_HANDOVER.md`, `OPEN_SOURCE_REFERENCES.md`, `DECISIONS.md` 등 | 참고용 문서 | `docs/`에 보존 완료 |
+| `.git`, `.env`, `node_modules`, `.venv`, `db.sqlite3`, `backups/`, `.wrangler/`, `wrangler.jsonc`, `tsconfig.tsbuildinfo`, 운영 데이터/개인정보, 사용자 업로드 파일 | 이관 제외 | 보안 원칙에 따라 일절 복사하지 않음 |
+
+---
+
+## 5. 기존 구현 vs 신규 개발 항목 구분
+
+| 구분 | 항목 | 상태 |
+|---|---|---|
+| **기존 구현 이관** | 교적 목록·검색·상태필터·요약 카드, 성도 등록, 개인 교적카드 상세, CSV/XLSX 스테이징 및 반영, 출석 일괄 생성/조회, 목양·심방 제한 기록/조회, 아동 연락처 마스킹 | `src/components/MembersWorkspace.tsx`로 이관 완료 (어댑터 분리) |
+| **기존 백엔드 API → UI 확장** | 성도 정보 수정(`PATCH`), 교적 이력 추가(`POST /history/`), 가정/세대 관리(`/households/`), 목장/조직 관리(`/groups/`), 새가족 단계 관리(`/newcomer/`) | `MembersWorkspace` 상세/탭에 통합 구현 |
+| **신규 개발 (v0.1 핸드오버 핵심)** | `MyMemberPanel`(회원 교적 연결 신청·대기·반려·승인·본인 주소 수정 및 409 충돌 비교), `LinkReviewPanel`(담당자 연결 심사), `MembersWorkspacePort` & `createHostMembersAdapter`, 역할별 독립 정적 데모 | `src/components/`, `src/adapters/`, `demo/`에 신규 구축 |

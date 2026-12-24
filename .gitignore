@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-demo/
+*.tgz
+*.tsbuildinfo
+.env
+.env.*
+.wrangler/
+.DS_Store
+Thumbs.db
