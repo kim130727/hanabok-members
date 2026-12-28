@@ -75,29 +75,40 @@
 
 @theme {
   --font-sans: "KimjungchulGothic", "Pretendard", "Noto Sans KR", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
-  --color-forest: #166349;
-  --color-paper: #fff7eb;
-  --color-marigold: #f49a32;
-  --color-indigo-50: #eaf6ef;
-  --color-indigo-100: #d7efe1;
-  --color-indigo-200: #b3dfc6;
-  --color-indigo-300: #84bf9e;
-  --color-indigo-400: #459675;
-  --color-indigo-500: #207c59;
-  --color-indigo-600: var(--color-forest);
-  --color-indigo-700: #11553d;
-  --color-indigo-800: #0e4533;
-  --color-indigo-900: #103929;
-  --color-indigo-950: #08281e;
-  --color-slate-50: #f6f8f5;
-  --color-slate-100: #edf2ee;
-  --color-slate-200: #dfe7e1;
-  --color-slate-300: #c5d2ca;
-  --color-slate-500: #596d62;
-  --color-slate-600: #495d53;
-  --color-slate-700: #344b40;
-  --color-slate-800: #233b30;
-  --color-slate-900: #182e25;
+
+  /* Hanabok Official Brand Palette (from design/hanabok_design.png & hanabok logo.jpg) */
+  --color-hanabok-navy: #0d386e;
+  --color-hanabok-navy-deep: #092952;
+  --color-hanabok-blue: #1a75d2;
+  --color-hanabok-blue-bright: #0067d5;
+  --color-hanabok-teal: #5e9a94;
+  --color-hanabok-gold: #e5b71f;
+
+  /* Mapped primary scale for @hanabok/members tokens */
+  --color-forest: #1a75d2;
+  --color-indigo-50: #eff6ff;
+  --color-indigo-100: #dbeafe;
+  --color-indigo-200: #bfdbfe;
+  --color-indigo-300: #93c5fd;
+  --color-indigo-400: #3b82f6;
+  --color-indigo-500: #1a75d2;
+  --color-indigo-600: #1a75d2;
+  --color-indigo-700: #145ca8;
+  --color-indigo-800: #0f4785;
+  --color-indigo-900: #0d386e;
+  --color-indigo-950: #092952;
+
+  /* Institutional cool neutral slate */
+  --color-slate-50: #f4f7fb;
+  --color-slate-100: #eaf0f7;
+  --color-slate-200: #d8e2ef;
+  --color-slate-300: #bfd0e4;
+  --color-slate-400: #8fa3bc;
+  --color-slate-500: #5a6d85;
+  --color-slate-600: #42546b;
+  --color-slate-700: #2d3e54;
+  --color-slate-800: #1b2a40;
+  --color-slate-900: #0f1f38;
 }
 
 @layer base {
@@ -128,8 +139,9 @@
   [data-demo-font] {
     font-family: var(--demo-font-family);
     letter-spacing: -0.02em;
-    background: #f6f8f5;
-    color: #182e25;
+    background: #f4f7fb;
+    color: #0f1f38;
+    word-break: keep-all;
   }
 
   button,
@@ -141,5 +153,36 @@
 
   button:enabled {
     cursor: pointer;
+  }
+}
+
+/* Hanabok DNA Network signature diagonal navy-to-royal-blue banner */
+.hanabok-hero-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(122deg, #0d386e 0%, #0f3d73 62%, #0067d5 62.2%, #1a75d2 100%);
+}
+
+.hanabok-hero-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 88% 18%, rgba(255, 255, 255, 0.14), transparent 46%);
+}
+
+@media (max-width: 767px) {
+  .hanabok-hero-banner {
+    background: linear-gradient(150deg, #0d386e 0%, #0f3d73 72%, #0067d5 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

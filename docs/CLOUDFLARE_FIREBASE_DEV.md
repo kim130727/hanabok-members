@@ -14,9 +14,9 @@ Cloudflare Pages 대시보드에서 저장소를 연결할 때 아래 값을 사
 - **Node.js version**: `20` 이상
 
 저장소에 포함된 정적 배포 보조 파일:
-- `public/_redirects`: SPA 경로 폴백(`/* /index.html 200`)
 - `public/_headers`: 기본 보안 헤더 및 `/assets/*`(김정철서체 OTF, JS/CSS) 장기 캐싱(`max-age=31536000, immutable`)
-- `vite.lib.config.ts`에 `publicDir: false`가 설정되어 있어, 위 파일들은 `dist-demo/`에만 들어가고 npm 배포용 `dist/`에는 포함되지 않습니다.
+- Cloudflare Pages/Workers Static Assets에서 `/* /index.html 200` 규칙은 무한 리다이렉트 오류(`code: 100324`)를 유발하므로 `_redirects`를 두지 않습니다 (Pages는 `404.html`이 없으면 기본 SPA 폴백으로 동작하며, Workers는 `--assets=./dist-demo`로 정적 자산을 서빙합니다).
+- `vite.lib.config.ts`에 `publicDir: false`가 설정되어 있어, `public/` 자산은 `dist-demo/`에만 들어가고 npm 배포용 `dist/`에는 포함되지 않습니다.
 
 ## 2. Firebase 임시 백엔드 연결 방법
 

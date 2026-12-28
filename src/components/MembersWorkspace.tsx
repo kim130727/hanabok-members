@@ -811,9 +811,12 @@ export function MembersWorkspace({
                   ["가정(세대)", data.summary.households ?? 0],
                   ["목장/그룹", data.summary.groups ?? 0],
                 ].map(([label, val]) => (
-                  <div key={String(label)} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-xs text-slate-500">{label}</div>
-                    <div className="text-lg font-bold text-slate-900">{val}</div>
+                  <div
+                    key={String(label)}
+                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-indigo-200 transition-colors"
+                  >
+                    <div className="text-xs font-medium text-slate-500">{label}</div>
+                    <div className="text-xl font-bold text-indigo-900 mt-0.5 tabular-nums">{val}</div>
                   </div>
                 ))}
               </div>
@@ -904,29 +907,29 @@ export function MembersWorkspace({
               </select>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
-                    <th className="py-2 pr-3">교적번호</th>
-                    <th className="py-2 pr-3">성명</th>
-                    <th className="py-2 pr-3">직분</th>
-                    <th className="py-2 pr-3">상태</th>
-                    <th className="py-2 pr-3">연락처</th>
-                    <th className="py-2 pr-3">계정 연결</th>
-                    <th className="py-2">등록일</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-600">
+                    <th className="py-2.5 pl-3.5 pr-3">교적번호</th>
+                    <th className="py-2.5 pr-3">성명</th>
+                    <th className="py-2.5 pr-3">직분</th>
+                    <th className="py-2.5 pr-3">상태</th>
+                    <th className="py-2.5 pr-3">연락처</th>
+                    <th className="py-2.5 pr-3">계정 연결</th>
+                    <th className="py-2.5 pr-3.5">등록일</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="py-6 text-center text-slate-400">
+                      <td colSpan={7} className="py-8 text-center text-slate-500">
                         불러오는 중...
                       </td>
                     </tr>
                   ) : !data || data.members.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-6 text-center text-slate-400">
+                      <td colSpan={7} className="py-8 text-center text-slate-500">
                         표시할 교적 정보가 없습니다.
                       </td>
                     </tr>
@@ -935,13 +938,13 @@ export function MembersWorkspace({
                       <tr
                         key={m.id}
                         onClick={() => void openDetail(m.id)}
-                        className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer"
+                        className="border-b border-slate-100 last:border-b-0 hover:bg-indigo-50/50 transition-colors cursor-pointer"
                       >
-                        <td className="py-2.5 pr-3 font-mono text-xs text-slate-600">{m.member_no}</td>
-                        <td className="py-2.5 pr-3 font-medium text-slate-900">
-                          {m.name} {m.is_minor && <span className="text-xs text-amber-600">(아동)</span>}
+                        <td className="py-2.5 pl-3.5 pr-3 font-mono text-xs text-slate-600">{m.member_no}</td>
+                        <td className="py-2.5 pr-3 font-semibold text-slate-900">
+                          {m.name} {m.is_minor && <span className="text-xs font-medium text-amber-700">(아동)</span>}
                         </td>
-                        <td className="py-2.5 pr-3">{m.position}</td>
+                        <td className="py-2.5 pr-3 text-slate-700">{m.position}</td>
                         <td className="py-2.5 pr-3">
                           <span className="hm-badge">{m.status_label}</span>
                         </td>
@@ -949,7 +952,7 @@ export function MembersWorkspace({
                         <td className="py-2.5 pr-3 text-xs text-slate-500">
                           {m.user_id ? `계정 #${m.user_id}` : "미연결"}
                         </td>
-                        <td className="py-2.5 text-slate-500">{m.registered_at || "-"}</td>
+                        <td className="py-2.5 pr-3.5 text-slate-500">{m.registered_at || "-"}</td>
                       </tr>
                     ))
                   )}
@@ -984,8 +987,13 @@ export function MembersWorkspace({
                   {editingDetail ? "수정 닫기" : "정보 수정"}
                 </button>
               )}
-              <button type="button" onClick={() => setSelected(null)} className="p-1.5 rounded-lg hover:bg-slate-100">
-                <X className="w-4 h-4" />
+              <button
+                type="button"
+                aria-label="개인 교적카드 닫기"
+                onClick={() => setSelected(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
