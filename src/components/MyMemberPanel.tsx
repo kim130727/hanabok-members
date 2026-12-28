@@ -134,26 +134,22 @@ export function MyMemberPanel({ api, host, accountInfo, onMemberUpdated }: MyMem
   return (
     <div className="hanabok-members space-y-4">
       <section className="hm-card p-6 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <UserCheck className="w-5 h-5 text-indigo-600 shrink-0" />
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">내 교적 · 회원 마이페이지</h2>
-              <p className="text-xs text-slate-500">
-                {host?.church?.name ? `${host.church.name} · ` : ""}
-                로그인 계정: {host?.user?.display_name ?? accountInfo?.username ?? "미확인"}
-                {host?.user?.id ? ` (계정 #${host.user.id})` : ""}
-                {accountInfo?.email ? ` · ${accountInfo.email}` : ""}
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <UserCheck className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900">내 교적</h2>
+            <span className="text-xs text-slate-500">
+              {host?.user?.display_name ?? accountInfo?.username ?? ""}
+              {host?.user?.id ? ` (#${host.user.id})` : ""}
+            </span>
           </div>
           <button
             type="button"
             disabled={loading || busy}
             onClick={() => void loadMine()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             새로고침
           </button>
         </div>
@@ -192,54 +188,40 @@ export function MyMemberPanel({ api, host, accountInfo, onMemberUpdated }: MyMem
             교적 상태를 불러오지 못했습니다. 새로고침을 눌러 다시 확인해 주세요.
           </div>
         ) : linkState.state === "UNLINKED" ? (
-          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-slate-800 font-semibold text-sm">
-              <Link2 className="w-4 h-4 text-indigo-600" />
-              아직 교적 정보와 연결되지 않았습니다.
+              <Link2 className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+              교적 미연결
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              이미 교회 교적에 등록된 성도라면 연결 신청을 진행해 주세요. 개인정보 보호를 위해 교인 명단이나 후보는
-              표시되지 않으며, 교적 담당자가 본인 확인 후 계정을 연결합니다.
-            </p>
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleRequestLink()}
-              className="hm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm"
+              className="hm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs"
             >
-              <Link2 className="w-4 h-4" />
-              {busy ? "신청 중..." : "교적 연결 신청"}
+              <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+              {busy ? "신청 중..." : "연결 신청"}
             </button>
           </div>
         ) : linkState.state === "PENDING" ? (
-          <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-            <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm">
-              <Clock className="w-4 h-4" />
-              교적 연결 심사 중입니다
-            </div>
-            <p className="text-sm text-amber-800">
-              신청이 접수되어 교적 담당자가 본인 확인을 진행하고 있습니다. 승인이 완료되면 생년월일과 주소 등 허용된
-              내 교적 정보를 확인할 수 있습니다.
-            </p>
+          <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 flex items-center gap-2 text-amber-900 font-semibold text-sm">
+            <Clock className="w-4 h-4" aria-hidden="true" />
+            교적 연결 심사 대기 중
           </div>
         ) : linkState.state === "REJECTED" ? (
-          <div className="p-5 rounded-xl bg-rose-50 border border-rose-200 space-y-3">
+          <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-rose-900 font-semibold text-sm">
-              <AlertTriangle className="w-4 h-4" />
-              이전 교적 연결 신청이 반려되었습니다
+              <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+              연결 신청 반려됨
             </div>
-            <p className="text-sm text-rose-800">
-              본인 확인이 완료되지 않았거나 일치하는 교적 정보를 확인하지 못했습니다. 교적 담당자에게 문의하신 뒤 다시
-              신청해 주세요.
-            </p>
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleRequestLink()}
-              className="hm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm"
+              className="hm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs"
             >
-              <Link2 className="w-4 h-4" />
-              {busy ? "재신청 중..." : "교적 연결 다시 신청"}
+              <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+              {busy ? "재신청 중..." : "다시 신청"}
             </button>
           </div>
         ) : linkState.state === "LINKED" ? (

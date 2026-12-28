@@ -111,22 +111,17 @@ export function LinkReviewPanel({ api, candidates, onDecided }: LinkReviewPanelP
       <section className="hm-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-indigo-600" />
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">교적 연결 신청 심사</h2>
-              <p className="text-xs text-slate-500">
-                로그인 계정 번호(user_id)와 기존 교적 번호(member_id)를 대조해 본인 확인 후 연결을 승인합니다.
-              </p>
-            </div>
+            <ShieldCheck className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900">연결 심사</h2>
           </div>
           <button
             type="button"
             disabled={loading || busyId !== null}
             onClick={() => void loadPending()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            목록 새로고침
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            새로고침
           </button>
         </div>
 
@@ -173,8 +168,7 @@ export function LinkReviewPanel({ api, candidates, onDecided }: LinkReviewPanelP
                     <span className="hm-badge ml-1">신청 #{req.request_id}</span>
                   </div>
                   <div className="text-xs text-slate-500">
-                    로그인 계정 번호: <strong className="font-mono text-slate-700">user_id = {req.user_id}</strong> (교인
-                    번호와 별도 식별자)
+                    <strong className="font-mono text-slate-700">user_id = {req.user_id}</strong>
                   </div>
                 </div>
 
