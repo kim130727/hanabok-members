@@ -175,36 +175,36 @@ export function AbundantLifePanel({
   return (
     <div className="space-y-3">
       {/* Top Toolbar: View Switcher (표 / 보드) + Filter + Search */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded border border-slate-200 bg-slate-50 p-0.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 text-sm">
             <button
               type="button"
               onClick={() => setViewMode("table")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-semibold transition-colors ${
                 viewMode === "table"
                   ? "bg-white text-[#0D386E] shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Table2 className="w-4 h-4" aria-hidden="true" />
               표
             </button>
             <button
               type="button"
               onClick={() => setViewMode("board")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-semibold transition-colors ${
                 viewMode === "board"
                   ? "bg-white text-[#0D386E] shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Columns3 className="w-4 h-4" aria-hidden="true" />
               보드
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1 text-xs">
+          <div className="inline-flex items-center gap-1.5 text-sm">
             {(
               [
                 ["all", `전체 (${records.length})`],
@@ -216,7 +216,7 @@ export function AbundantLifePanel({
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`px-2.5 py-1 rounded font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
                   filter === key
                     ? "bg-[#1A75D2] text-white"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -229,12 +229,12 @@ export function AbundantLifePanel({
         </div>
 
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" aria-hidden="true" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="이름 · 수료년일 검색"
-            className="w-44 sm:w-56 pl-8 pr-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs"
+            className="w-52 sm:w-64 pl-9 pr-3 py-2 rounded-md border border-slate-300 bg-white text-sm"
           />
         </div>
       </div>
@@ -242,17 +242,17 @@ export function AbundantLifePanel({
       {/* Table View (Notion-style) */}
       {viewMode === "table" ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full text-[15px] border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600 font-semibold">
-                <th className="py-2 pl-3 pr-2 whitespace-nowrap">이름</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">[따]풍삶초</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">[따]풍삶첫</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">[따]풍삶기</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">이끄미수료</th>
-                <th className="py-2 px-2 whitespace-nowrap">[이]현황</th>
-                <th className="py-2 px-2 whitespace-nowrap">수료년일</th>
-                {canManage && onUpdate && <th className="py-2 pl-2 pr-3 w-12 text-center">편집</th>}
+              <tr className="border-b border-slate-200 bg-slate-50 text-left text-[13px] text-slate-600 font-semibold">
+                <th className="py-3 pl-4 pr-3 whitespace-nowrap">이름</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">[따]풍삶초</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">[따]풍삶첫</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">[따]풍삶기</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">이끄미수료</th>
+                <th className="py-3 px-3 whitespace-nowrap">[이]현황</th>
+                <th className="py-3 px-3 whitespace-nowrap">수료년일</th>
+                {canManage && onUpdate && <th className="py-3 pl-2 pr-4 w-14 text-center">편집</th>}
               </tr>
             </thead>
             <tbody>
@@ -288,13 +288,13 @@ export function AbundantLifePanel({
                       </td>
 
                       {(["follower_invite", "follower_first", "follower_foundation"] as const).map((field) => (
-                        <td key={field} className="py-2 px-2 text-center whitespace-nowrap">
+                        <td key={field} className="py-3 px-3 text-center whitespace-nowrap">
                           <button
                             type="button"
                             disabled={!canManage || !onUpdate || isBusy}
                             onClick={() => void handleCycleField(rec, field)}
                             title={canManage ? "클릭하여 상태 변경 (진행/완료/수료)" : undefined}
-                            className={`inline-flex items-center justify-center min-w-[44px] px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${followerBadgeClass(
+                            className={`inline-flex items-center justify-center min-w-[52px] px-2.5 py-1 rounded text-xs font-semibold transition-colors ${followerBadgeClass(
                               rec[field],
                             )}`}
                           >
@@ -303,13 +303,13 @@ export function AbundantLifePanel({
                         </td>
                       ))}
 
-                      <td className="py-2 px-2 text-center whitespace-nowrap">
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
                         <button
                           type="button"
                           disabled={!canManage || !onUpdate || isBusy}
                           onClick={() => void handleCycleField(rec, "leader_certified")}
                           title={canManage ? "클릭하여 이끄미 수료 상태 변경" : undefined}
-                          className={`inline-flex items-center justify-center min-w-[44px] px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${leaderCertBadgeClass(
+                          className={`inline-flex items-center justify-center min-w-[52px] px-2.5 py-1 rounded text-xs font-semibold transition-colors ${leaderCertBadgeClass(
                             rec.leader_certified,
                           )}`}
                         >

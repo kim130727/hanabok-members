@@ -525,8 +525,8 @@ export function MembersWorkspace({
   const unlinkedCount = (data?.members ?? []).filter((m) => !m.user_id).length;
 
   return (
-    <div className="hanabok-members space-y-4">
-      <div className="hm-card overflow-hidden">
+    <div className="hanabok-members flex-1 flex flex-col w-full">
+      <div className="bg-white border-b border-slate-200 flex-1 flex flex-col overflow-hidden">
         {/* Top ChMS Category Bar — Hanabok Deep Navy + Royal Blue active tab */}
         <div className="bg-[#0D386E] text-white flex flex-wrap items-center justify-between border-b border-[#1A75D2]/40">
           <div className="flex items-stretch overflow-x-auto">
@@ -540,13 +540,13 @@ export function MembersWorkspace({
                     setError("");
                     setCategory(key);
                   }}
-                  className={`flex flex-col items-center justify-center gap-1 px-4 py-2.5 min-w-[76px] text-xs font-semibold transition-colors border-r border-white/10 ${
+                  className={`flex flex-col items-center justify-center gap-1.5 px-6 py-3 min-w-[96px] text-sm font-semibold transition-colors border-r border-white/10 ${
                     active
                       ? "bg-[#1A75D2] text-white"
-                      : "text-white/80 hover:bg-white/10 hover:text-white"
+                      : "text-white/85 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
+                  <Icon className="w-5 h-5" aria-hidden="true" />
                   <span>{label}</span>
                 </button>
               );
@@ -556,7 +556,7 @@ export function MembersWorkspace({
           {legacyProfileUrl && (
             <a
               href={legacyProfileUrl}
-              className="px-3 py-2 text-xs text-white/80 hover:text-white hover:underline"
+              className="px-4 py-2 text-sm text-white/85 hover:text-white hover:underline"
             >
               기존 관리 →
             </a>
@@ -564,14 +564,14 @@ export function MembersWorkspace({
         </div>
 
         {(error || notice) && (
-          <div className="px-4 pt-3 space-y-2">
+          <div className="px-5 pt-3 space-y-2">
             {error && (
-              <div role="alert" className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+              <div role="alert" className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
                 {error}
               </div>
             )}
             {notice && (
-              <div role="status" className="px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs">
+              <div role="status" className="px-4 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-sm">
                 {notice}
               </div>
             )}
@@ -580,11 +580,11 @@ export function MembersWorkspace({
 
         {/* 1. 성도관리 (Left 2-Tier Sidebar + Status Tabs + Toolbar + Dense Table) */}
         {category === "members" && (
-          <div className="flex flex-col md:flex-row min-h-[540px]">
+          <div className="flex flex-col md:flex-row flex-1 min-h-[calc(100vh-140px)]">
             {/* Left Icon Rail */}
             <aside
               aria-label="분류 메뉴"
-              className="md:w-16 bg-slate-100 border-b md:border-b-0 md:border-r border-slate-200 flex md:flex-col shrink-0"
+              className="md:w-20 bg-slate-100 border-b md:border-b-0 md:border-r border-slate-200 flex md:flex-col shrink-0"
             >
               {[
                 { key: "all" as RailFilter, label: "전체", icon: Layers },
@@ -601,13 +601,13 @@ export function MembersWorkspace({
                       setRail(key);
                       if (key === "all") setStatusFilter("");
                     }}
-                    className={`flex-1 md:flex-none flex flex-col items-center justify-center gap-1 py-3 px-2 text-[11px] font-semibold transition-colors border-r md:border-r-0 md:border-b border-slate-200 ${
+                    className={`flex-1 md:flex-none flex flex-col items-center justify-center gap-1.5 py-4 px-2 text-xs font-semibold transition-colors border-r md:border-r-0 md:border-b border-slate-200 ${
                       active
                         ? "bg-white text-[#1A75D2] shadow-xs"
                         : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                     }`}
                   >
-                    <Icon className="w-4 h-4" aria-hidden="true" />
+                    <Icon className="w-5 h-5" aria-hidden="true" />
                     <span>{label}</span>
                   </button>
                 );
@@ -648,9 +648,9 @@ export function MembersWorkspace({
 
             {/* Right Main Panel */}
             <div className="flex-1 min-w-0 flex flex-col">
-              {/* Status Filter Tabs (like 전체보기 78 | 일반재적 | 새가족 | 휴면/이명) */}
-              <div className="px-4 pt-3 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1 -mb-px">
+              {/* Status Filter Tabs */}
+              <div className="px-5 pt-3.5 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 -mb-px">
                   {[
                     { value: "", label: "전체보기", count: totalMembers },
                     { value: "ACTIVE", label: "일반재적", count: activeMembers },
@@ -663,7 +663,7 @@ export function MembersWorkspace({
                         key={tab.label}
                         type="button"
                         onClick={() => setStatusFilter(tab.value)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-md border transition-colors ${
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-md border transition-colors ${
                           active
                             ? "bg-white text-[#0D386E] border-slate-200 border-b-white"
                             : "bg-transparent text-slate-600 border-transparent hover:text-slate-900"
@@ -671,7 +671,7 @@ export function MembersWorkspace({
                       >
                         <span>{tab.label}</span>
                         <span
-                          className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                          className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
                             active ? "bg-[#1A75D2] text-white" : "bg-slate-200 text-slate-600"
                           }`}
                         >
@@ -683,8 +683,8 @@ export function MembersWorkspace({
                 </div>
 
                 {data?.can_import && (
-                  <label className="inline-flex items-center gap-1 px-2.5 py-1 mb-1.5 rounded border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 mb-2 rounded-md border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    <Upload className="w-4 h-4" aria-hidden="true" />
                     엑셀/CSV
                     <input
                       type="file"
@@ -700,17 +700,17 @@ export function MembersWorkspace({
                 )}
               </div>
 
-              {/* Compact Action Toolbar */}
-              <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="px-2.5 py-1 rounded bg-[#1A75D2] text-white font-bold tabular-nums">
+              {/* Action Toolbar */}
+              <div className="px-5 py-3 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="px-3 py-1.5 rounded-md bg-[#1A75D2] text-white font-bold tabular-nums">
                     {displayedMembers.length}명
                   </span>
-                  <span className="px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700 font-semibold tabular-nums">
+                  <span className="px-3 py-1.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold tabular-nums">
                     {householdCount} 세대
                   </span>
                   {activeOrgNode && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 border border-indigo-200 text-[#0D386E] font-semibold">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#0D386E] font-semibold">
                       {activeOrgNode.name}
                       <button
                         type="button"
@@ -718,17 +718,17 @@ export function MembersWorkspace({
                         aria-label="트리 필터 해제"
                         className="text-slate-500 hover:text-slate-900"
                       >
-                        <X className="w-3 h-3" aria-hidden="true" />
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </span>
                   )}
                   {selectedIds.length > 0 && data?.can_manage && api.assignMembersToOrgNode && orgTree.length > 0 && (
-                    <div className="inline-flex items-center gap-1">
+                    <div className="inline-flex items-center gap-1.5">
                       <select
                         value={assignTargetId}
                         onChange={(e) => setAssignTargetId(e.target.value)}
                         aria-label="배정할 트리 선택"
-                        className="px-2 py-1 rounded border border-slate-300 bg-white text-xs"
+                        className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-sm"
                       >
                         <option value="">선택 {selectedIds.length}명 분류...</option>
                         {orgTree.map((n) => {
@@ -744,7 +744,7 @@ export function MembersWorkspace({
                         type="button"
                         disabled={!assignTargetId}
                         onClick={() => assignTargetId && void handleAssignMembers(Number(assignTargetId), selectedIds, "add")}
-                        className="px-2 py-1 rounded bg-[#1A75D2] text-white font-semibold disabled:opacity-40"
+                        className="px-3 py-1.5 rounded-md bg-[#1A75D2] text-white font-semibold disabled:opacity-40"
                       >
                         배정
                       </button>
@@ -752,7 +752,7 @@ export function MembersWorkspace({
                         <button
                           type="button"
                           onClick={() => void handleAssignMembers(activeOrgNode.id, selectedIds, "remove")}
-                          className="px-2 py-1 rounded border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
+                          className="px-3 py-1.5 rounded-md border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
                         >
                           제외
                         </button>
@@ -761,31 +761,31 @@ export function MembersWorkspace({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" aria-hidden="true" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="이름검색"
-                      className="w-36 sm:w-44 pl-8 pr-2.5 py-1.5 rounded border border-slate-300 text-xs bg-white"
+                      className="w-44 sm:w-56 pl-9 pr-3 py-2 rounded-md border border-slate-300 text-sm bg-white"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => setCategory("pastoral")}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#0D386E] text-white text-xs font-semibold hover:bg-[#092952] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0D386E] text-white text-sm font-semibold hover:bg-[#092952] transition-colors"
                   >
-                    <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Briefcase className="w-4 h-4" aria-hidden="true" />
                     심방입력
                   </button>
                   {data?.can_manage && (
                     <button
                       type="button"
                       onClick={() => setShowCreate((v) => !v)}
-                      className="hm-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs"
+                      className="hm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-sm"
                     >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Plus className="w-4 h-4" aria-hidden="true" />
                       등록
                     </button>
                   )}
@@ -911,39 +911,40 @@ export function MembersWorkspace({
                 </form>
               )}
 
-              {/* Dense ChMS Data Table */}
+              {/* Readable ChMS Data Table */}
               <div className="overflow-x-auto flex-1">
-                <table className="w-full text-xs border-collapse">
+                <table className="w-full text-[15px] border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 text-left font-semibold">
-                      <th className="py-2 pl-3 pr-2 w-8">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 text-left text-[13px] font-semibold">
+                      <th className="py-3 pl-4 pr-2 w-10">
                         <input
                           type="checkbox"
                           checked={allChecked}
                           onChange={toggleAll}
                           aria-label="전체 선택"
+                          className="w-4 h-4"
                         />
                       </th>
-                      <th className="py-2 px-2">교적번호</th>
-                      <th className="py-2 px-2">이름</th>
-                      <th className="py-2 px-2">직분</th>
-                      <th className="py-2 px-2">상태</th>
-                      <th className="py-2 px-2">성별</th>
-                      <th className="py-2 px-2">핸드폰</th>
-                      <th className="py-2 px-2">계정연결</th>
-                      <th className="py-2 pl-2 pr-3">최초입력일</th>
+                      <th className="py-3 px-3">교적번호</th>
+                      <th className="py-3 px-3">이름</th>
+                      <th className="py-3 px-3">직분</th>
+                      <th className="py-3 px-3">상태</th>
+                      <th className="py-3 px-3">성별</th>
+                      <th className="py-3 px-3">핸드폰</th>
+                      <th className="py-3 px-3">계정연결</th>
+                      <th className="py-3 pl-3 pr-4">최초입력일</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400">
+                        <td colSpan={9} className="py-12 text-center text-slate-400 text-sm">
                           불러오는 중...
                         </td>
                       </tr>
                     ) : displayedMembers.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400">
+                        <td colSpan={9} className="py-12 text-center text-slate-400 text-sm">
                           데이터가 없습니다.
                         </td>
                       </tr>
@@ -956,31 +957,32 @@ export function MembersWorkspace({
                             selected?.id === m.id ? "bg-indigo-50/70" : ""
                           }`}
                         >
-                          <td className="py-2 pl-3 pr-2" onClick={(e) => e.stopPropagation()}>
+                          <td className="py-3 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
                             <input
                               type="checkbox"
                               checked={selectedIds.includes(m.id)}
                               onChange={() => toggleOne(m.id)}
                               aria-label={`${m.name} 선택`}
+                              className="w-4 h-4"
                             />
                           </td>
-                          <td className="py-2 px-2 font-mono text-slate-600">{m.member_no}</td>
-                          <td className="py-2 px-2 font-semibold text-slate-900">
+                          <td className="py-3 px-3 font-mono text-sm text-slate-600">{m.member_no}</td>
+                          <td className="py-3 px-3 font-semibold text-slate-900">
                             {m.name}
-                            {m.is_minor && <span className="ml-1 text-[10px] text-amber-700">(아동)</span>}
+                            {m.is_minor && <span className="ml-1.5 text-xs text-amber-700">(아동)</span>}
                           </td>
-                          <td className="py-2 px-2 text-slate-700">{m.position}</td>
-                          <td className="py-2 px-2">
+                          <td className="py-3 px-3 text-slate-700">{m.position}</td>
+                          <td className="py-3 px-3">
                             <span className="hm-badge">{m.status_label}</span>
                           </td>
-                          <td className="py-2 px-2 text-slate-600">{GENDER_LABELS[m.gender] ?? "-"}</td>
-                          <td className="py-2 px-2 text-slate-700 tabular-nums">
+                          <td className="py-3 px-3 text-slate-600">{GENDER_LABELS[m.gender] ?? "-"}</td>
+                          <td className="py-3 px-3 text-slate-700 tabular-nums">
                             {m.is_minor ? "보호됨" : m.phone || "-"}
                           </td>
-                          <td className="py-2 px-2 text-slate-500">
+                          <td className="py-3 px-3 text-sm text-slate-500">
                             {m.user_id ? `#${m.user_id}` : "미연결"}
                           </td>
-                          <td className="py-2 pl-2 pr-3 text-slate-500 tabular-nums">
+                          <td className="py-3 pl-3 pr-4 text-sm text-slate-500 tabular-nums">
                             {m.registered_at || "-"}
                           </td>
                         </tr>
@@ -995,55 +997,55 @@ export function MembersWorkspace({
 
         {/* 2. 출석/기도 */}
         {category === "attendance" && (
-          <div className="p-4 space-y-3">
+          <div className="p-5 space-y-4">
             <form onSubmit={(e) => void handleCreateAttendance(e)} className="flex flex-wrap gap-2">
               <input
                 required
                 value={attTitle}
                 onChange={(e) => setAttTitle(e.target.value)}
                 placeholder="모임명 (예: 주일 2부 예배)"
-                className="flex-1 min-w-[200px] px-3 py-1.5 rounded border border-slate-300 text-xs"
+                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-md border border-slate-300 text-sm"
               />
               <select
                 value={attType}
                 onChange={(e) => setAttType(e.target.value as AttendanceSessionType)}
-                className="px-3 py-1.5 rounded border border-slate-300 text-xs"
+                className="px-3.5 py-2 rounded-md border border-slate-300 text-sm"
               >
                 <option value="WORSHIP">예배</option>
                 <option value="CELL">목장</option>
                 <option value="EDUCATION">교육</option>
               </select>
-              <button type="submit" className="hm-btn-primary px-3.5 py-1.5 text-xs">
+              <button type="submit" className="hm-btn-primary px-4 py-2 text-sm">
                 출석 등록
               </button>
             </form>
 
             <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-xs border-collapse">
+              <table className="w-full text-[15px] border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600 font-semibold">
-                    <th className="py-2 px-3">일자</th>
-                    <th className="py-2 px-3">구분</th>
-                    <th className="py-2 px-3">모임명</th>
-                    <th className="py-2 px-3 text-right">출석 인원</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-[13px] text-slate-600 font-semibold">
+                    <th className="py-3 px-4">일자</th>
+                    <th className="py-3 px-4">구분</th>
+                    <th className="py-3 px-4">모임명</th>
+                    <th className="py-3 px-4 text-right">출석 인원</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sessions.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-slate-400">
+                      <td colSpan={4} className="py-10 text-center text-slate-400 text-sm">
                         출석 기록이 없습니다.
                       </td>
                     </tr>
                   ) : (
                     sessions.map((s) => (
                       <tr key={s.id} className="border-b border-slate-100 last:border-b-0">
-                        <td className="py-2 px-3 tabular-nums text-slate-600">{s.event_date}</td>
-                        <td className="py-2 px-3">
+                        <td className="py-3 px-4 tabular-nums text-slate-600 text-sm">{s.event_date}</td>
+                        <td className="py-3 px-4">
                           <span className="hm-badge">{s.session_type_label}</span>
                         </td>
-                        <td className="py-2 px-3 font-semibold text-slate-900">{s.title}</td>
-                        <td className="py-2 px-3 text-right font-semibold text-[#0D386E] tabular-nums">
+                        <td className="py-3 px-4 font-semibold text-slate-900">{s.title}</td>
+                        <td className="py-3 px-4 text-right font-semibold text-[#0D386E] tabular-nums">
                           {s.present_count} / {s.total_count}명
                         </td>
                       </tr>
@@ -1057,13 +1059,13 @@ export function MembersWorkspace({
 
         {/* 3. 심방/사역 */}
         {category === "pastoral" && (
-          <div className="p-4 space-y-3">
-            <form onSubmit={(e) => void handleCreateCare(e)} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+          <div className="p-5 space-y-4">
+            <form onSubmit={(e) => void handleCreateCare(e)} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-sm">
               <select
                 required
                 value={careMemberId}
                 onChange={(e) => setCareMemberId(e.target.value)}
-                className="px-2.5 py-1.5 rounded border border-slate-300"
+                className="px-3 py-2 rounded-md border border-slate-300"
               >
                 <option value="">대상 성도 *</option>
                 {(data?.members || []).map((m) => (
@@ -1075,7 +1077,7 @@ export function MembersWorkspace({
               <select
                 value={careType}
                 onChange={(e) => setCareType(e.target.value as PastoralCareType)}
-                className="px-2.5 py-1.5 rounded border border-slate-300"
+                className="px-3 py-2 rounded-md border border-slate-300"
               >
                 <option value="VISIT">심방</option>
                 <option value="COUNSELING">상담</option>
@@ -1084,7 +1086,7 @@ export function MembersWorkspace({
               <select
                 value={careVisibility}
                 onChange={(e) => setCareVisibility(e.target.value as PastoralVisibility)}
-                className="px-2.5 py-1.5 rounded border border-slate-300"
+                className="px-3 py-2 rounded-md border border-slate-300"
               >
                 <option value="PASTOR_ONLY">목회자 전용</option>
                 <option value="ASSIGNED_ONLY">담당자 전용</option>
@@ -1095,41 +1097,41 @@ export function MembersWorkspace({
                 value={careNote}
                 onChange={(e) => setCareNote(e.target.value)}
                 placeholder="심방/기도 내용 *"
-                className="sm:col-span-2 px-2.5 py-1.5 rounded border border-slate-300"
+                className="sm:col-span-2 px-3 py-2 rounded-md border border-slate-300"
               />
-              <button type="submit" className="hm-btn-primary px-3 py-1.5">
+              <button type="submit" className="hm-btn-primary px-4 py-2">
                 저장
               </button>
             </form>
 
             <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-xs border-collapse">
+              <table className="w-full text-[15px] border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600 font-semibold">
-                    <th className="py-2 px-3">일자</th>
-                    <th className="py-2 px-3">성도</th>
-                    <th className="py-2 px-3">구분</th>
-                    <th className="py-2 px-3">열람권한</th>
-                    <th className="py-2 px-3">내용</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-[13px] text-slate-600 font-semibold">
+                    <th className="py-3 px-4">일자</th>
+                    <th className="py-3 px-4">성도</th>
+                    <th className="py-3 px-4">구분</th>
+                    <th className="py-3 px-4">열람권한</th>
+                    <th className="py-3 px-4">내용</th>
                   </tr>
                 </thead>
                 <tbody>
                   {cares.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-400">
+                      <td colSpan={5} className="py-10 text-center text-slate-400 text-sm">
                         열람 가능한 심방/사역 기록이 없습니다.
                       </td>
                     </tr>
                   ) : (
                     cares.map((c) => (
                       <tr key={c.id} className="border-b border-slate-100 last:border-b-0">
-                        <td className="py-2 px-3 tabular-nums text-slate-600">{c.event_date}</td>
-                        <td className="py-2 px-3 font-semibold text-slate-900">{c.member_name}</td>
-                        <td className="py-2 px-3">
+                        <td className="py-3 px-4 tabular-nums text-slate-600 text-sm">{c.event_date}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">{c.member_name}</td>
+                        <td className="py-3 px-4">
                           <span className="hm-badge">{c.care_type_label}</span>
                         </td>
-                        <td className="py-2 px-3 text-slate-500">{c.visibility_label}</td>
-                        <td className="py-2 px-3 text-slate-700">{c.protected_note}</td>
+                        <td className="py-3 px-4 text-slate-500 text-sm">{c.visibility_label}</td>
+                        <td className="py-3 px-4 text-slate-700">{c.protected_note}</td>
                       </tr>
                     ))
                   )}
@@ -1214,25 +1216,25 @@ export function MembersWorkspace({
 
       {/* Selected Member Detail Card (개인 교적카드) */}
       {selected && (
-        <section className="hm-card-accent p-5 space-y-4">
+        <section className="hm-card-accent m-4 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {selected.name} <span className="font-mono text-xs text-slate-500">({selected.member_no})</span>
+              <h2 className="text-lg font-bold text-slate-900">
+                {selected.name} <span className="font-mono text-sm text-slate-500">({selected.member_no})</span>
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-slate-500">
                 #{selected.id} · {selected.position} · {selected.status_label} ·{" "}
                 {selected.user_id ? `계정 #${selected.user_id}` : "계정 미연결"}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               {data?.can_manage && api.updateMember && (
                 <button
                   type="button"
                   onClick={() => setEditingDetail((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Edit3 className="w-4 h-4" aria-hidden="true" />
                   {editingDetail ? "닫기" : "편집"}
                 </button>
               )}
@@ -1240,15 +1242,15 @@ export function MembersWorkspace({
                 type="button"
                 aria-label="교적카드 닫기"
                 onClick={() => setSelected(null)}
-                className="p-1.5 rounded hover:bg-slate-100 text-slate-600"
+                className="p-2 rounded-md hover:bg-slate-100 text-slate-600"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {editingDetail ? (
-            <form onSubmit={(e) => void handleUpdateMember(e)} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+            <form onSubmit={(e) => void handleUpdateMember(e)} className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3 text-sm">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <label className="space-y-1">
                   <span className="text-slate-500">이름 *</span>
