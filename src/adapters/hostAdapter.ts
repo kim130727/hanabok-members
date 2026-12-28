@@ -8,6 +8,7 @@ import type {
   CreateChurchGroupInput,
   CreateHouseholdInput,
   CreateMemberInput,
+  CreateOrgNodeInput,
   CreatePastoralCareInput,
   HouseholdItem,
   ImportBatch,
@@ -19,6 +20,7 @@ import type {
   MembersWorkspacePort,
   NewcomerStage,
   NewcomerTrackItem,
+  OrgTreeNode,
   PastoralCareItem,
   UpdateMemberInput,
   UpsertAbundantLifeInput,
@@ -329,6 +331,43 @@ export function createHostMembersWorkspacePort(
         },
       );
       return res.record;
+    },
+
+    async listOrgTree(): Promise<OrgTreeNode[]> {
+      const res = await apiRequest<{ nodes: OrgTreeNode[] }>(`${base}/members/org-tree/`);
+      return res.nodes;
+    },
+
+    async createOrgNode(input: CreateOrgNodeInput): Promise<OrgTreeNode> {
+      const res = await apiRequest<{ node: OrgTreeNode }>(`${base}/members/org-tree/`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return res.node;
+    },
+
+    async renameOrgNode(nodeId: number, name: string): Promise<OrgTreeNode> {
+      const res = await apiRequest<{ node: OrgTreeNode }>(`${base}/members/org-tree/${nodeId}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      });
+      return res.node;
+    },
+
+    async deleteOrgNode(nodeId: number): Promise<void> {
+      await apiRequest(`${base}/members/org-tree/${nodeId}/`, { method: "DELETE" });
+    },
+
+    async assignMembersToOrgNode(
+      nodeId: number,
+      memberIds: number[],
+      mode: "add" | "remove" | "replace" = "add",
+    ): Promise<OrgTreeNode> {
+      const res = await apiRequest<{ node: OrgTreeNode }>(`${base}/members/org-tree/${nodeId}/members/`, {
+        method: "POST",
+        body: JSON.stringify({ member_ids: memberIds, mode }),
+      });
+      return res.node;
     },
   };
 }

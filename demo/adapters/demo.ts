@@ -11,6 +11,7 @@ import type {
   CreateChurchGroupInput,
   CreateHouseholdInput,
   CreateMemberInput,
+  CreateOrgNodeInput,
   CreatePastoralCareInput,
   HouseholdItem,
   ImportBatch,
@@ -23,6 +24,7 @@ import type {
   MembersWorkspacePort,
   NewcomerStage,
   NewcomerTrackItem,
+  OrgTreeNode,
   PastoralCareItem,
   UpdateMemberInput,
   UpsertAbundantLifeInput,
@@ -274,6 +276,19 @@ export function createHanabokMembersDemoSuite() {
   let nextBatchId = 1;
   let nextSessionId = 50;
   let nextCareId = 80;
+  let nextOrgNodeId = 100;
+
+  const orgTree: OrgTreeNode[] = [
+    { id: 1, parent_id: null, name: "목장", member_ids: [] },
+    { id: 11, parent_id: 1, name: "은혜 1목장", member_ids: [42, 45] },
+    { id: 12, parent_id: 1, name: "사랑 2목장", member_ids: [] },
+    { id: 2, parent_id: null, name: "위원회", member_ids: [] },
+    { id: 21, parent_id: 2, name: "예배위원회", member_ids: [42] },
+    { id: 22, parent_id: 2, name: "새가족팀", member_ids: [44, 45] },
+    { id: 3, parent_id: null, name: "가정 · 세대", member_ids: [] },
+    { id: 31, parent_id: 3, name: "가상 교인 가정", member_ids: [42, 43] },
+    { id: 32, parent_id: 3, name: "박목자 가정", member_ids: [45] },
+  ];
 
   let linkState: LinkState["state"] = "UNLINKED";
   let requestId = 0;
@@ -1126,6 +1141,79 @@ export function createHanabokMembersDemoSuite() {
         };
         abundantLifeMap.set(m.id, next);
         return getAbundantLifeRecord(m);
+      },
+
+      async listOrgTree(): Promise<OrgTreeNode[]> {
+        return orgTree.map((n) => ({ ...n, member_ids: [...n.member_ids] }));
+      },
+
+      async createOrgNode(input: CreateOrgNodeInput): Promise<OrgTreeNode> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "조직 트리 편집 권한이 없습니다.", 403);
+        }
+        const name = (input.name || "").trim();
+        if (!name) throw new MembersApiError("VALIDATION", "트리 이름은 필수입니다.", 400);
+        if (input.parent_id !== null && !orgTree.some((n) => n.id === input.parent_id)) {
+          throw new MembersApiError("NOT_FOUND", "상위 트리를 찾을 수 없습니다.", 404);
+        }
+        const node: OrgTreeNode = {
+          id: nextOrgNodeId++,
+          parent_id: input.parent_id,
+          name,
+          member_ids: [],
+        };
+        orgTree.push(node);
+        return { ...node, member_ids: [] };
+      },
+
+      async renameOrgNode(nodeId: number, name: string): Promise<OrgTreeNode> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "조직 트리 편집 권한이 없습니다.", 403);
+        }
+        const trimmed = (name || "").trim();
+        if (!trimmed) throw new MembersApiError("VALIDATION", "트리 이름은 필수입니다.", 400);
+        const node = orgTree.find((n) => n.id === nodeId);
+        if (!node) throw new MembersApiError("NOT_FOUND", "트리를 찾을 수 없습니다.", 404);
+        node.name = trimmed;
+        return { ...node, member_ids: [...node.member_ids] };
+      },
+
+      async deleteOrgNode(nodeId: number): Promise<void> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "조직 트리 편집 권한이 없습니다.", 403);
+        }
+        const toDelete = new Set<number>();
+        const collect = (id: number) => {
+          toDelete.add(id);
+          for (const child of orgTree) {
+            if (child.parent_id === id && !toDelete.has(child.id)) collect(child.id);
+          }
+        };
+        collect(nodeId);
+        for (let i = orgTree.length - 1; i >= 0; i--) {
+          if (toDelete.has(orgTree[i].id)) orgTree.splice(i, 1);
+        }
+      },
+
+      async assignMembersToOrgNode(
+        nodeId: number,
+        memberIds: number[],
+        mode: "add" | "remove" | "replace" = "add",
+      ): Promise<OrgTreeNode> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "성도 분류 권한이 없습니다.", 403);
+        }
+        const node = orgTree.find((n) => n.id === nodeId);
+        if (!node) throw new MembersApiError("NOT_FOUND", "트리를 찾을 수 없습니다.", 404);
+        if (mode === "replace") {
+          node.member_ids = Array.from(new Set(memberIds));
+        } else if (mode === "remove") {
+          const removeSet = new Set(memberIds);
+          node.member_ids = node.member_ids.filter((id) => !removeSet.has(id));
+        } else {
+          node.member_ids = Array.from(new Set([...node.member_ids, ...memberIds]));
+        }
+        return { ...node, member_ids: [...node.member_ids] };
       },
     };
   }

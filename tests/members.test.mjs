@@ -314,3 +314,30 @@ test("abundant life (풍성한 삶): follower/leader tracker and role isolation"
   assert.equal(updated.leader_certified, "COMPLETED");
   assert.deepEqual(updated.leader_statuses, ["[이]풍삶초 수료", "[이]풍삶기 1회"]);
 });
+
+test("org tree: root/child create, rename, multi-cell assignment, delete, and role isolation", async () => {
+  const suite = createHanabokMembersDemoSuite();
+  const pastor = suite.workspaceForRole("PASTOR");
+  const member = suite.workspaceForRole("MEMBER");
+
+  await assert.rejects(member.createOrgNode({ parent_id: null, name: "테스트" }), (err) => err.code === "FORBIDDEN");
+
+  const root = await pastor.createOrgNode({ parent_id: null, name: "청년부" });
+  const renamedRoot = await pastor.renameOrgNode(root.id, "청년 목장");
+  assert.equal(renamedRoot.name, "청년 목장");
+
+  const c1 = await pastor.createOrgNode({ parent_id: root.id, name: "1목장" });
+  const c2 = await pastor.createOrgNode({ parent_id: root.id, name: "2목장" });
+  const renamedC1 = await pastor.renameOrgNode(c1.id, "기쁨 1목장");
+  assert.equal(renamedC1.name, "기쁨 1목장");
+
+  const assigned = await pastor.assignMembersToOrgNode(c1.id, [42, 44], "add");
+  assert.deepEqual(assigned.member_ids, [42, 44]);
+
+  const removed = await pastor.assignMembersToOrgNode(c1.id, [44], "remove");
+  assert.deepEqual(removed.member_ids, [42]);
+
+  await pastor.deleteOrgNode(root.id);
+  const after = await pastor.listOrgTree();
+  assert.equal(after.some((n) => n.id === root.id || n.id === c1.id || n.id === c2.id), false);
+});

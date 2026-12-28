@@ -6,12 +6,10 @@ import {
   Edit3,
   FolderTree,
   GraduationCap,
-  Home,
   Inbox,
   Layers,
   Plus,
   Search,
-  Settings,
   ShieldCheck,
   Tag,
   Upload,
@@ -25,16 +23,14 @@ import type {
   AttendanceSessionItem,
   AttendanceSessionType,
   ChurchGroupItem,
-  ChurchGroupType,
-  GroupMemberRole,
   HouseholdItem,
-  HouseholdRelation,
   ImportBatch,
   MemberDetail,
   MembershipEventType,
   MembersListResponse,
   MembersWorkspacePort,
   NewcomerStage,
+  OrgTreeNode,
   PastoralCareItem,
   PastoralCareType,
   PastoralVisibility,
@@ -42,6 +38,7 @@ import type {
 } from "../contracts/workspace";
 import { AbundantLifePanel } from "./AbundantLifePanel";
 import { LinkReviewPanel } from "./LinkReviewPanel";
+import { collectDescendantMemberIds, OrgTreeSidebar } from "./OrgTreeSidebar";
 
 export interface MembersWorkspaceProps {
   api: MembersWorkspacePort;
@@ -88,7 +85,9 @@ export function MembersWorkspace({
 
   const [category, setCategory] = useState<MainCategory>("members");
   const [rail, setRail] = useState<RailFilter>("all");
-  const [showOrgManage, setShowOrgManage] = useState(false);
+  const [activeOrgNodeId, setActiveOrgNodeId] = useState<number | null>(null);
+  const [orgTree, setOrgTree] = useState<OrgTreeNode[]>([]);
+  const [assignTargetId, setAssignTargetId] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const [selected, setSelected] = useState<MemberDetail | null>(null);
@@ -99,6 +98,7 @@ export function MembersWorkspace({
     email: "",
     position: "",
     status: "ACTIVE",
+    gender: "U",
     birth_date: "",
     address: "",
     note: "",
@@ -130,16 +130,7 @@ export function MembersWorkspace({
   const [careNote, setCareNote] = useState("");
 
   const [households, setHouseholds] = useState<HouseholdItem[]>([]);
-  const [hhName, setHhName] = useState("");
-  const [hhAddress, setHhAddress] = useState("");
-  const [hhMemberId, setHhMemberId] = useState("");
-  const [hhRelation, setHhRelation] = useState<HouseholdRelation>("HEAD");
-
   const [groups, setGroups] = useState<ChurchGroupItem[]>([]);
-  const [grpName, setGrpName] = useState("");
-  const [grpType, setGrpType] = useState<ChurchGroupType>("CELL");
-  const [grpMemberId, setGrpMemberId] = useState("");
-  const [grpRole, setGrpRole] = useState<GroupMemberRole>("MEMBER");
 
   const [abundantRecords, setAbundantRecords] = useState<AbundantLifeRecord[]>([]);
   const [abundantLoading, setAbundantLoading] = useState(false);
@@ -166,6 +157,7 @@ export function MembersWorkspace({
     try {
       if (api.listHouseholds) setHouseholds(await api.listHouseholds());
       if (api.listGroups) setGroups(await api.listGroups());
+      if (api.listOrgTree) setOrgTree(await api.listOrgTree());
     } catch {
       // Ignore optional org endpoints if unauthorized
     }
@@ -222,6 +214,8 @@ export function MembersWorkspace({
     setCares([]);
     setHouseholds([]);
     setGroups([]);
+    setOrgTree([]);
+    setActiveOrgNodeId(null);
     setError("");
     setNotice("");
     setCategory("members");
@@ -244,16 +238,17 @@ export function MembersWorkspace({
 
   async function openDetail(id: number) {
     setError("");
-    setEditingDetail(false);
     try {
       const detail = await api.getMemberDetail(id);
       setSelected(detail);
+      setEditingDetail(Boolean(data?.can_manage && api.updateMember));
       setEditForm({
         name: detail.name,
         phone: detail.phone,
         email: detail.email,
         position: detail.position,
         status: detail.status,
+        gender: detail.gender || "U",
         birth_date: detail.birth_date || "",
         address: detail.address,
         note: detail.note,
@@ -304,12 +299,12 @@ export function MembersWorkspace({
         email: editForm.email,
         position: editForm.position,
         status: editForm.status,
+        gender: editForm.gender,
         birth_date: editForm.birth_date || null,
         address: editForm.address,
         note: editForm.note,
       });
       setSelected(updated);
-      setEditingDetail(false);
       setNotice("수정되었습니다.");
       onDataChanged?.();
       await loadMembers();
@@ -418,58 +413,82 @@ export function MembersWorkspace({
     }
   }
 
-  async function handleCreateHousehold(e: React.FormEvent) {
-    e.preventDefault();
-    if (!api.createHousehold) return;
+  async function handleCreateOrgNodes(parentId: number | null, names: string[]) {
+    if (!api.createOrgNode) return;
     setError("");
     setNotice("");
     try {
-      await api.createHousehold({
-        display_name: hhName,
-        address: hhAddress,
-        member_id: hhMemberId ? Number(hhMemberId) : undefined,
-        relation: hhRelation,
-      });
-      setHhName("");
-      setHhAddress("");
-      setHhMemberId("");
-      setNotice("가정이 추가되었습니다.");
+      for (const name of names) {
+        await api.createOrgNode({ parent_id: parentId, name });
+      }
       await loadOrg();
-      await loadMembers();
+      setNotice(`${names.length}개 트리가 추가되었습니다.`);
     } catch (err) {
-      setError(classifyError(err).message || "가정 추가에 실패했습니다.");
+      setError(classifyError(err).message || "트리 추가에 실패했습니다.");
     }
   }
 
-  async function handleCreateGroup(e: React.FormEvent) {
-    e.preventDefault();
-    if (!api.createGroup) return;
+  async function handleRenameOrgNode(nodeId: number, name: string) {
+    if (!api.renameOrgNode) return;
     setError("");
     setNotice("");
     try {
-      await api.createGroup({
-        name: grpName,
-        group_type: grpType,
-        member_id: grpMemberId ? Number(grpMemberId) : undefined,
-        role: grpRole,
-      });
-      setGrpName("");
-      setGrpMemberId("");
-      setNotice("그룹이 추가되었습니다.");
+      await api.renameOrgNode(nodeId, name);
       await loadOrg();
-      await loadMembers();
+      setNotice("트리 이름이 변경되었습니다.");
     } catch (err) {
-      setError(classifyError(err).message || "그룹 추가에 실패했습니다.");
+      setError(classifyError(err).message || "이름 변경에 실패했습니다.");
+    }
+  }
+
+  async function handleDeleteOrgNode(nodeId: number) {
+    if (!api.deleteOrgNode) return;
+    setError("");
+    setNotice("");
+    try {
+      await api.deleteOrgNode(nodeId);
+      if (activeOrgNodeId === nodeId) setActiveOrgNodeId(null);
+      await loadOrg();
+      setNotice("트리가 삭제되었습니다.");
+    } catch (err) {
+      setError(classifyError(err).message || "삭제에 실패했습니다.");
+    }
+  }
+
+  async function handleAssignMembers(nodeId: number, memberIds: number[], mode: "add" | "remove" = "add") {
+    if (!api.assignMembersToOrgNode || memberIds.length === 0) return;
+    setError("");
+    setNotice("");
+    try {
+      const updated = await api.assignMembersToOrgNode(nodeId, memberIds, mode);
+      await loadOrg();
+      if (mode === "add") {
+        setSelectedIds([]);
+        setAssignTargetId("");
+        setNotice(`'${updated.name}'에 ${memberIds.length}명을 배정했습니다.`);
+      } else {
+        setNotice(`'${updated.name}'에서 배정을 해제했습니다.`);
+      }
+    } catch (err) {
+      setError(classifyError(err).message || "분류 변경에 실패했습니다.");
     }
   }
 
   const displayedMembers = useMemo(() => {
-    const list = data?.members ?? [];
-    if (rail === "unclassified") {
-      return list.filter((m) => !m.user_id || m.status === "NEWCOMER");
+    let list = data?.members ?? [];
+    if (activeOrgNodeId !== null && orgTree.length > 0) {
+      const allowed = collectDescendantMemberIds(orgTree, activeOrgNodeId);
+      list = list.filter((m) => allowed.has(m.id));
+    } else if (rail === "unclassified") {
+      list = list.filter((m) => !m.user_id || m.status === "NEWCOMER");
     }
     return list;
-  }, [data?.members, rail]);
+  }, [data?.members, rail, activeOrgNodeId, orgTree]);
+
+  const activeOrgNode = useMemo(
+    () => (activeOrgNodeId !== null ? orgTree.find((n) => n.id === activeOrgNodeId) ?? null : null),
+    [activeOrgNodeId, orgTree],
+  );
 
   const allChecked =
     displayedMembers.length > 0 && displayedMembers.every((m) => selectedIds.includes(m.id));
@@ -595,113 +614,37 @@ export function MembersWorkspace({
               })}
             </aside>
 
-            {/* Tree Panel */}
-            <aside
-              aria-label="조직 트리"
-              className="md:w-52 bg-slate-50/70 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col shrink-0 text-xs"
-            >
-              <div className="px-3 py-2.5 border-b border-slate-200 flex items-center justify-between bg-white">
-                <span className="font-bold text-slate-800">2026</span>
-                {data?.can_manage && (api.createHousehold || api.createGroup) && (
-                  <button
-                    type="button"
-                    onClick={() => setShowOrgManage((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${
-                      showOrgManage
-                        ? "bg-[#1A75D2] text-white"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    <Settings className="w-3 h-3" aria-hidden="true" />
-                    관리
-                  </button>
-                )}
-              </div>
-
-              <div className="p-2.5 space-y-3 overflow-y-auto flex-1">
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRail("all");
-                      setStatusFilter("");
-                    }}
-                    className={`w-full text-left px-2 py-1.5 rounded font-semibold flex items-center justify-between ${
-                      rail === "all" && !statusFilter
-                        ? "bg-indigo-50 text-[#0D386E]"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span>전체</span>
-                    <span className="text-slate-500 tabular-nums">({totalMembers})</span>
-                  </button>
-                </div>
-
-                {(rail === "all" || rail === "org" || rail === "mygroup") && (
-                  <div className="space-y-1">
-                    <div className="px-2 text-[11px] font-bold text-slate-500 flex items-center justify-between">
-                      <span>위원회 · 목장</span>
-                      <span>({groupCount})</span>
-                    </div>
-                    {groups.length === 0 ? (
-                      <div className="px-2 py-1 text-slate-400">없음</div>
-                    ) : (
-                      <ul className="space-y-0.5 pl-2 border-l border-slate-200 ml-2">
-                        {groups.map((g) => (
-                          <li
-                            key={g.id}
-                            className="px-2 py-1 rounded text-slate-700 hover:bg-slate-100 flex items-center justify-between"
-                          >
-                            <span className="truncate">{g.name}</span>
-                            <span className="text-slate-400 tabular-nums">({g.member_count})</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-
-                {(rail === "all" || rail === "org") && (
-                  <div className="space-y-1">
-                    <div className="px-2 text-[11px] font-bold text-slate-500 flex items-center justify-between">
-                      <span>가정 · 세대</span>
-                      <span>({householdCount})</span>
-                    </div>
-                    {households.length === 0 ? (
-                      <div className="px-2 py-1 text-slate-400">없음</div>
-                    ) : (
-                      <ul className="space-y-0.5 pl-2 border-l border-slate-200 ml-2">
-                        {households.map((hh) => (
-                          <li
-                            key={hh.id}
-                            className="px-2 py-1 rounded text-slate-700 hover:bg-slate-100 flex items-center justify-between"
-                          >
-                            <span className="truncate">{hh.display_name}</span>
-                            <span className="text-slate-400 tabular-nums">({hh.member_count})</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <div className="px-2 text-[11px] font-bold text-slate-500">미분류 · 계정</div>
-                  <button
-                    type="button"
-                    onClick={() => setRail("unclassified")}
-                    className={`w-full text-left px-2 py-1 rounded flex items-center justify-between ${
-                      rail === "unclassified"
-                        ? "bg-indigo-50 text-[#0D386E] font-semibold"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span>미연결/새가족</span>
-                    <span className="text-slate-400 tabular-nums">({unlinkedCount})</span>
-                  </button>
-                </div>
-              </div>
-            </aside>
+            {/* Tree Panel — Editable Hierarchical Org Tree */}
+            <OrgTreeSidebar
+              nodes={orgTree}
+              totalMembers={totalMembers}
+              unlinkedCount={unlinkedCount}
+              activeNodeId={activeOrgNodeId}
+              unclassifiedActive={rail === "unclassified" && activeOrgNodeId === null}
+              canManage={Boolean(data?.can_manage)}
+              selectedMemberIds={selectedIds}
+              onSelectAll={() => {
+                setActiveOrgNodeId(null);
+                setRail("all");
+                setStatusFilter("");
+              }}
+              onSelectUnclassified={() => {
+                setActiveOrgNodeId(null);
+                setRail("unclassified");
+              }}
+              onSelectNode={(nodeId) => {
+                setActiveOrgNodeId(nodeId);
+                setRail("org");
+              }}
+              onCreateNodes={api.createOrgNode ? handleCreateOrgNodes : undefined}
+              onRenameNode={api.renameOrgNode ? handleRenameOrgNode : undefined}
+              onDeleteNode={api.deleteOrgNode ? handleDeleteOrgNode : undefined}
+              onAssignSelected={
+                api.assignMembersToOrgNode
+                  ? (nodeId) => handleAssignMembers(nodeId, selectedIds, "add")
+                  : undefined
+              }
+            />
 
             {/* Right Main Panel */}
             <div className="flex-1 min-w-0 flex flex-col">
@@ -759,17 +702,62 @@ export function MembersWorkspace({
 
               {/* Compact Action Toolbar */}
               <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="px-2.5 py-1 rounded bg-[#1A75D2] text-white font-bold tabular-nums">
                     {displayedMembers.length}명
                   </span>
                   <span className="px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700 font-semibold tabular-nums">
                     {householdCount} 세대
                   </span>
-                  {selectedIds.length > 0 && (
-                    <span className="px-2 py-1 rounded bg-indigo-50 text-[#0D386E] font-semibold">
-                      선택 {selectedIds.length}명
+                  {activeOrgNode && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 border border-indigo-200 text-[#0D386E] font-semibold">
+                      {activeOrgNode.name}
+                      <button
+                        type="button"
+                        onClick={() => setActiveOrgNodeId(null)}
+                        aria-label="트리 필터 해제"
+                        className="text-slate-500 hover:text-slate-900"
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
                     </span>
+                  )}
+                  {selectedIds.length > 0 && data?.can_manage && api.assignMembersToOrgNode && orgTree.length > 0 && (
+                    <div className="inline-flex items-center gap-1">
+                      <select
+                        value={assignTargetId}
+                        onChange={(e) => setAssignTargetId(e.target.value)}
+                        aria-label="배정할 트리 선택"
+                        className="px-2 py-1 rounded border border-slate-300 bg-white text-xs"
+                      >
+                        <option value="">선택 {selectedIds.length}명 분류...</option>
+                        {orgTree.map((n) => {
+                          const parent = n.parent_id ? orgTree.find((p) => p.id === n.parent_id) : null;
+                          return (
+                            <option key={n.id} value={n.id}>
+                              {parent ? `${parent.name} > ${n.name}` : n.name}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!assignTargetId}
+                        onClick={() => assignTargetId && void handleAssignMembers(Number(assignTargetId), selectedIds, "add")}
+                        className="px-2 py-1 rounded bg-[#1A75D2] text-white font-semibold disabled:opacity-40"
+                      >
+                        배정
+                      </button>
+                      {activeOrgNode && (
+                        <button
+                          type="button"
+                          onClick={() => void handleAssignMembers(activeOrgNode.id, selectedIds, "remove")}
+                          className="px-2 py-1 rounded border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
+                        >
+                          제외
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -803,118 +791,6 @@ export function MembersWorkspace({
                   )}
                 </div>
               </div>
-
-              {/* Inline Organization Manager (when tree '관리' clicked) */}
-              {showOrgManage && data?.can_manage && (
-                <div className="p-3 bg-slate-50 border-b border-slate-200 grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-                  {api.createHousehold && (
-                    <form onSubmit={(e) => void handleCreateHousehold(e)} className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-2">
-                      <div className="font-bold text-slate-800 flex items-center gap-1">
-                        <Home className="w-3.5 h-3.5 text-[#1A75D2]" aria-hidden="true" />
-                        가정(세대) 추가
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <input
-                          required
-                          value={hhName}
-                          onChange={(e) => setHhName(e.target.value)}
-                          placeholder="가정명 *"
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        />
-                        <input
-                          value={hhAddress}
-                          onChange={(e) => setHhAddress(e.target.value)}
-                          placeholder="세대 주소"
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        />
-                      </div>
-                      <div className="flex gap-1.5">
-                        <select
-                          value={hhMemberId}
-                          onChange={(e) => setHhMemberId(e.target.value)}
-                          className="flex-1 px-2 py-1.5 rounded border border-slate-300"
-                        >
-                          <option value="">성도 연결 (선택)</option>
-                          {(data?.members || []).map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.member_no})
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={hhRelation}
-                          onChange={(e) => setHhRelation(e.target.value as HouseholdRelation)}
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        >
-                          <option value="HEAD">세대주</option>
-                          <option value="SPOUSE">배우자</option>
-                          <option value="CHILD">자녀</option>
-                          <option value="PARENT">부모</option>
-                          <option value="GUARDIAN">보호자</option>
-                          <option value="OTHER">기타</option>
-                        </select>
-                        <button type="submit" className="hm-btn-primary px-2.5 py-1.5">
-                          추가
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {api.createGroup && (
-                    <form onSubmit={(e) => void handleCreateGroup(e)} className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-2">
-                      <div className="font-bold text-slate-800 flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-[#1A75D2]" aria-hidden="true" />
-                        위원회 · 목장 추가
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <input
-                          required
-                          value={grpName}
-                          onChange={(e) => setGrpName(e.target.value)}
-                          placeholder="그룹명 *"
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        />
-                        <select
-                          value={grpType}
-                          onChange={(e) => setGrpType(e.target.value as ChurchGroupType)}
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        >
-                          <option value="CELL">목장/순</option>
-                          <option value="PARISH">교구</option>
-                          <option value="TEAM">위원회/사역팀</option>
-                          <option value="CLASS">양육반</option>
-                        </select>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <select
-                          value={grpMemberId}
-                          onChange={(e) => setGrpMemberId(e.target.value)}
-                          className="flex-1 px-2 py-1.5 rounded border border-slate-300"
-                        >
-                          <option value="">성도 배정 (선택)</option>
-                          {(data?.members || []).map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.member_no})
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={grpRole}
-                          onChange={(e) => setGrpRole(e.target.value as GroupMemberRole)}
-                          className="px-2 py-1.5 rounded border border-slate-300"
-                        >
-                          <option value="LEADER">리더</option>
-                          <option value="SUB_LEADER">부리더</option>
-                          <option value="MEMBER">구성원</option>
-                        </select>
-                        <button type="submit" className="hm-btn-primary px-2.5 py-1.5">
-                          추가
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              )}
 
               {/* Staged CSV/XLSX Import */}
               {stagedBatch && (
@@ -1432,6 +1308,18 @@ export function MembersWorkspace({
                     className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
                   />
                 </label>
+                <label className="space-y-1">
+                  <span className="text-slate-500">성별</span>
+                  <select
+                    value={editForm.gender}
+                    onChange={(e) => setEditForm((f) => ({ ...f, gender: e.target.value }))}
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                  >
+                    <option value="U">미지정</option>
+                    <option value="M">남</option>
+                    <option value="F">여</option>
+                  </select>
+                </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label className="space-y-1">
@@ -1479,6 +1367,45 @@ export function MembersWorkspace({
               <div>
                 <span className="text-slate-500 block">주소</span>
                 <span className="font-semibold text-slate-900">{selected.address || "-"}</span>
+              </div>
+            </div>
+          )}
+
+          {/* 소속 트리 분류 (클릭으로 즉시 배정/해제) */}
+          {data?.can_manage && api.assignMembersToOrgNode && orgTree.length > 0 && (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <div className="font-bold text-slate-700">소속 트리 분류 (클릭하여 배정/해제)</div>
+              <div className="space-y-1.5">
+                {orgTree
+                  .filter((n) => n.parent_id === null)
+                  .map((root) => {
+                    const children = orgTree.filter((c) => c.parent_id === root.id);
+                    const targets = children.length > 0 ? children : [root];
+                    return (
+                      <div key={root.id} className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-600 min-w-[64px]">{root.name}</span>
+                        {targets.map((node) => {
+                          const assigned = node.member_ids.includes(selected.id);
+                          return (
+                            <button
+                              key={node.id}
+                              type="button"
+                              onClick={() =>
+                                void handleAssignMembers(node.id, [selected.id], assigned ? "remove" : "add")
+                              }
+                              className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                                assigned
+                                  ? "bg-[#1A75D2] text-white"
+                                  : "bg-white border border-slate-300 text-slate-600 hover:border-[#1A75D2]"
+                              }`}
+                            >
+                              {node.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           )}

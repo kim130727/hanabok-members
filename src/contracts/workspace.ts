@@ -87,6 +87,18 @@ export interface MembershipHistoryItem {
 
 export type AbundantLifeStatus = "" | "IN_PROGRESS" | "DONE" | "COMPLETED";
 
+export interface OrgTreeNode {
+  id: number;
+  parent_id: number | null;
+  name: string;
+  member_ids: number[];
+}
+
+export interface CreateOrgNodeInput {
+  parent_id: number | null;
+  name: string;
+}
+
 export interface AbundantLifeRecord {
   member_id: number;
   member_no: string;
@@ -318,4 +330,13 @@ export interface MembersWorkspacePort {
   ): Promise<NewcomerTrackItem>;
   listAbundantLife?(): Promise<AbundantLifeRecord[]>;
   upsertAbundantLife?(memberId: number, input: UpsertAbundantLifeInput): Promise<AbundantLifeRecord>;
+  listOrgTree?(): Promise<OrgTreeNode[]>;
+  createOrgNode?(input: CreateOrgNodeInput): Promise<OrgTreeNode>;
+  renameOrgNode?(nodeId: number, name: string): Promise<OrgTreeNode>;
+  deleteOrgNode?(nodeId: number): Promise<void>;
+  assignMembersToOrgNode?(
+    nodeId: number,
+    memberIds: number[],
+    mode?: "add" | "remove" | "replace",
+  ): Promise<OrgTreeNode>;
 }
