@@ -33,6 +33,8 @@ export type {
 } from "./contracts/ports";
 
 export type {
+  AbundantLifeRecord,
+  AbundantLifeStatus,
   AttendanceSessionItem,
   AttendanceSessionType,
   AttendanceStatus,
@@ -68,4 +70,5 @@ export type {
   PastoralCareType,
   PastoralVisibility,
   UpdateMemberInput,
+  UpsertAbundantLifeInput,
 } from "./contracts/workspace";

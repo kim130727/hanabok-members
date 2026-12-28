@@ -290,3 +290,27 @@ test("firebase adapter scaffold: env parsing and v1 contract (link, minor maskin
     (err) => err.code === "CONFLICT",
   );
 });
+
+test("abundant life (풍성한 삶): follower/leader tracker and role isolation", async () => {
+  const suite = createHanabokMembersDemoSuite();
+  const pastor = suite.workspaceForRole("PASTOR");
+  const member = suite.workspaceForRole("MEMBER");
+
+  await assert.rejects(member.listAbundantLife(), (err) => err.code === "FORBIDDEN");
+
+  const list = await pastor.listAbundantLife();
+  assert.ok(list.length >= 3);
+  const target = list.find((r) => r.member_id === 42);
+  assert.equal(target.follower_invite, "COMPLETED");
+  assert.equal(target.follower_foundation, "DONE");
+
+  const updated = await pastor.upsertAbundantLife(42, {
+    follower_foundation: "COMPLETED",
+    leader_certified: "COMPLETED",
+    leader_statuses: ["[이]풍삶초 수료", "[이]풍삶기 1회"],
+    completion_dates: "[따]초('24 6/30), 첫/기('25 11/16) [이]초('26)",
+  });
+  assert.equal(updated.follower_foundation, "COMPLETED");
+  assert.equal(updated.leader_certified, "COMPLETED");
+  assert.deepEqual(updated.leader_statuses, ["[이]풍삶초 수료", "[이]풍삶기 1회"]);
+});

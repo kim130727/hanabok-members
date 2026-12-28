@@ -21,6 +21,7 @@ import {
 import { classifyError } from "../contracts/errors";
 import type { HostContext, LinkReviewPort } from "../contracts/ports";
 import type {
+  AbundantLifeRecord,
   AttendanceSessionItem,
   AttendanceSessionType,
   ChurchGroupItem,
@@ -37,7 +38,9 @@ import type {
   PastoralCareItem,
   PastoralCareType,
   PastoralVisibility,
+  UpsertAbundantLifeInput,
 } from "../contracts/workspace";
+import { AbundantLifePanel } from "./AbundantLifePanel";
 import { LinkReviewPanel } from "./LinkReviewPanel";
 
 export interface MembersWorkspaceProps {
@@ -138,6 +141,9 @@ export function MembersWorkspace({
   const [grpMemberId, setGrpMemberId] = useState("");
   const [grpRole, setGrpRole] = useState<GroupMemberRole>("MEMBER");
 
+  const [abundantRecords, setAbundantRecords] = useState<AbundantLifeRecord[]>([]);
+  const [abundantLoading, setAbundantLoading] = useState(false);
+
   const userKey = host?.user?.id ?? null;
 
   const loadMembers = useCallback(async () => {
@@ -181,6 +187,32 @@ export function MembersWorkspace({
     }
   }, [api]);
 
+  const loadAbundantLife = useCallback(async () => {
+    if (!api.listAbundantLife) return;
+    setAbundantLoading(true);
+    try {
+      setAbundantRecords(await api.listAbundantLife());
+    } catch (e) {
+      setError(classifyError(e).message || "교육 현황을 불러오지 못했습니다.");
+    } finally {
+      setAbundantLoading(false);
+    }
+  }, [api]);
+
+  async function handleUpsertAbundantLife(memberId: number, input: UpsertAbundantLifeInput) {
+    if (!api.upsertAbundantLife) return;
+    setError("");
+    try {
+      const updated = await api.upsertAbundantLife(memberId, input);
+      setAbundantRecords((prev) =>
+        prev.map((r) => (r.member_id === memberId ? updated : r)),
+      );
+      onDataChanged?.();
+    } catch (e) {
+      setError(classifyError(e).message || "교육 현황 저장에 실패했습니다.");
+    }
+  }
+
   useEffect(() => {
     setSelected(null);
     setEditingDetail(false);
@@ -207,7 +239,8 @@ export function MembersWorkspace({
   useEffect(() => {
     if (category === "attendance" || category === "stats") void loadAttendance();
     if (category === "pastoral") void loadPastoral();
-  }, [category, loadAttendance, loadPastoral]);
+    if (category === "education") void loadAbundantLife();
+  }, [category, loadAttendance, loadPastoral, loadAbundantLife]);
 
   async function openDetail(id: number) {
     setError("");
@@ -1230,49 +1263,16 @@ export function MembersWorkspace({
           </div>
         )}
 
-        {/* 4. 교육관리 (새가족 단계 및 양육 대상) */}
+        {/* 4. 교육관리 — 하나복 풍성한 삶 (따르미 · 이끄미 현황표) */}
         {category === "education" && (
-          <div className="p-4 space-y-3">
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600 font-semibold">
-                    <th className="py-2 px-3">교적번호</th>
-                    <th className="py-2 px-3">이름</th>
-                    <th className="py-2 px-3">상태</th>
-                    <th className="py-2 px-3">직분</th>
-                    <th className="py-2 px-3">등록일</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(data?.members || []).filter((m) => m.status === "NEWCOMER").length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-400">
-                        새가족/교육 대상이 없습니다.
-                      </td>
-                    </tr>
-                  ) : (
-                    (data?.members || [])
-                      .filter((m) => m.status === "NEWCOMER")
-                      .map((m) => (
-                        <tr
-                          key={m.id}
-                          onClick={() => void openDetail(m.id)}
-                          className="border-b border-slate-100 last:border-b-0 hover:bg-indigo-50/50 cursor-pointer"
-                        >
-                          <td className="py-2 px-3 font-mono text-slate-600">{m.member_no}</td>
-                          <td className="py-2 px-3 font-semibold text-slate-900">{m.name}</td>
-                          <td className="py-2 px-3">
-                            <span className="hm-badge">{m.status_label}</span>
-                          </td>
-                          <td className="py-2 px-3 text-slate-700">{m.position}</td>
-                          <td className="py-2 px-3 text-slate-500 tabular-nums">{m.registered_at || "-"}</td>
-                        </tr>
-                      ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className="p-4 space-y-4">
+            <AbundantLifePanel
+              records={abundantRecords}
+              loading={abundantLoading}
+              canManage={Boolean(data?.can_manage)}
+              onUpdate={api.upsertAbundantLife ? handleUpsertAbundantLife : undefined}
+              onSelectMember={(id) => void openDetail(id)}
+            />
           </div>
         )}
 

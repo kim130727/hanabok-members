@@ -1,6 +1,7 @@
 import { MembersApiError } from "../contracts/errors";
 import type { LinkReviewPort, LinkState, MembersPort, MyMember } from "../contracts/ports";
 import type {
+  AbundantLifeRecord,
   AttendanceSessionItem,
   ChurchGroupItem,
   CreateAttendanceInput,
@@ -20,6 +21,7 @@ import type {
   NewcomerTrackItem,
   PastoralCareItem,
   UpdateMemberInput,
+  UpsertAbundantLifeInput,
 } from "../contracts/workspace";
 
 export type HostApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -308,6 +310,25 @@ export function createHostMembersWorkspacePort(
         body: JSON.stringify(input),
       });
       return res.newcomer;
+    },
+
+    async listAbundantLife(): Promise<AbundantLifeRecord[]> {
+      const res = await apiRequest<{ records: AbundantLifeRecord[] }>(`${base}/members/abundant-life/`);
+      return res.records;
+    },
+
+    async upsertAbundantLife(
+      memberId: number,
+      input: UpsertAbundantLifeInput,
+    ): Promise<AbundantLifeRecord> {
+      const res = await apiRequest<{ record: AbundantLifeRecord }>(
+        `${base}/members/${memberId}/abundant-life/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        },
+      );
+      return res.record;
     },
   };
 }

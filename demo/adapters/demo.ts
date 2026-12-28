@@ -4,6 +4,7 @@
 import { MembersApiError } from "../../src/contracts/errors";
 import type { HostContext, LinkReviewPort, LinkState, MembersPort, MyMember } from "../../src/contracts/ports";
 import type {
+  AbundantLifeRecord,
   AttendanceSessionItem,
   ChurchGroupItem,
   CreateAttendanceInput,
@@ -24,6 +25,7 @@ import type {
   NewcomerTrackItem,
   PastoralCareItem,
   UpdateMemberInput,
+  UpsertAbundantLifeInput,
 } from "../../src/contracts/workspace";
 
 export type DemoRole = "MEMBER" | "PASTOR" | "MINISTER";
@@ -419,6 +421,62 @@ export function createHanabokMembersDemoSuite() {
     { id: 1, household_no: "H-0001", display_name: "가상 교인 가정", address: "예시마을 1", member_count: 2 },
     { id: 2, household_no: "H-0002", display_name: "박목자 가정", address: "은혜로 예시길 8", member_count: 1 },
   ];
+
+  const abundantLifeMap = new Map<number, Omit<AbundantLifeRecord, "member_id" | "member_no" | "member_name" | "position">>([
+    [
+      42,
+      {
+        follower_invite: "COMPLETED",
+        follower_first: "COMPLETED",
+        follower_foundation: "DONE",
+        leader_certified: "",
+        leader_statuses: [],
+        completion_dates: "[따]초('24 6/30), 첫('25 2/15)",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    [
+      44,
+      {
+        follower_invite: "IN_PROGRESS",
+        follower_first: "",
+        follower_foundation: "",
+        leader_certified: "",
+        leader_statuses: [],
+        completion_dates: "",
+        updated_at: "2026-12-10T00:00:00.000Z",
+      },
+    ],
+    [
+      45,
+      {
+        follower_invite: "COMPLETED",
+        follower_first: "COMPLETED",
+        follower_foundation: "COMPLETED",
+        leader_certified: "COMPLETED",
+        leader_statuses: ["[이]풍삶초 수료", "[이]풍삶기 1회", "[이]풍삶기 수료"],
+        completion_dates: "[따]기('22) [이]초/기('23 5/14)",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+  ]);
+
+  function getAbundantLifeRecord(m: InternalMember): AbundantLifeRecord {
+    const existing = abundantLifeMap.get(m.id);
+    return {
+      member_id: m.id,
+      member_no: m.member_no,
+      member_name: m.name,
+      position: m.position,
+      follower_invite: existing?.follower_invite ?? "",
+      follower_first: existing?.follower_first ?? "",
+      follower_foundation: existing?.follower_foundation ?? "",
+      leader_certified: existing?.leader_certified ?? "",
+      leader_statuses: [...(existing?.leader_statuses ?? [])],
+      completion_dates: existing?.completion_dates ?? "",
+      updated_at: existing?.updated_at,
+    };
+  }
 
   const groups: ChurchGroupItem[] = [
     { id: 1, name: "은혜 1목장", group_type: "CELL", group_type_label: "목장/순", department_id: null, member_count: 2 },
@@ -1038,6 +1096,36 @@ export function createHanabokMembersDemoSuite() {
           m.status_label = "재적";
         }
         return { ...m.newcomer_track };
+      },
+
+      async listAbundantLife(): Promise<AbundantLifeRecord[]> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "교육 현황 열람 권한이 없습니다.", 403);
+        }
+        return members.filter((m) => !m.is_minor).map((m) => getAbundantLifeRecord(m));
+      },
+
+      async upsertAbundantLife(
+        memberId: number,
+        input: UpsertAbundantLifeInput,
+      ): Promise<AbundantLifeRecord> {
+        if (!canManage) {
+          throw new MembersApiError("FORBIDDEN", "교육 현황 수정 권한이 없습니다.", 403);
+        }
+        const m = members.find((item) => item.id === memberId);
+        if (!m) throw new MembersApiError("NOT_FOUND", "성도를 찾을 수 없습니다.", 404);
+        const cur = getAbundantLifeRecord(m);
+        const next = {
+          follower_invite: input.follower_invite ?? cur.follower_invite,
+          follower_first: input.follower_first ?? cur.follower_first,
+          follower_foundation: input.follower_foundation ?? cur.follower_foundation,
+          leader_certified: input.leader_certified ?? cur.leader_certified,
+          leader_statuses: input.leader_statuses ?? cur.leader_statuses,
+          completion_dates: input.completion_dates ?? cur.completion_dates,
+          updated_at: new Date().toISOString(),
+        };
+        abundantLifeMap.set(m.id, next);
+        return getAbundantLifeRecord(m);
       },
     };
   }

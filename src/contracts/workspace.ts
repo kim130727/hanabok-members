@@ -85,6 +85,37 @@ export interface MembershipHistoryItem {
   note: string;
 }
 
+export type AbundantLifeStatus = "" | "IN_PROGRESS" | "DONE" | "COMPLETED";
+
+export interface AbundantLifeRecord {
+  member_id: number;
+  member_no: string;
+  member_name: string;
+  position?: string;
+  /** [따]풍삶초 (풍성한 삶의 초대) */
+  follower_invite: AbundantLifeStatus;
+  /** [따]풍삶첫 (풍성한 삶의 첫걸음) */
+  follower_first: AbundantLifeStatus;
+  /** [따]풍삶기 (풍성한 삶의 기초) */
+  follower_foundation: AbundantLifeStatus;
+  /** 이끄미수료 */
+  leader_certified: AbundantLifeStatus;
+  /** [이]현황 다중 태그 (예: "[이]풍삶초 수료", "[이]풍삶기 1회", "[이]풍삶기 수료") */
+  leader_statuses: string[];
+  /** 수료년일 자유 기록 */
+  completion_dates: string;
+  updated_at?: string;
+}
+
+export interface UpsertAbundantLifeInput {
+  follower_invite?: AbundantLifeStatus;
+  follower_first?: AbundantLifeStatus;
+  follower_foundation?: AbundantLifeStatus;
+  leader_certified?: AbundantLifeStatus;
+  leader_statuses?: string[];
+  completion_dates?: string;
+}
+
 export interface EducationHistoryItem {
   id: number;
   program_name: string;
@@ -285,4 +316,6 @@ export interface MembersWorkspacePort {
     memberId: number,
     input: { stage: NewcomerStage; notes?: string; assigned_guide_id?: number | null },
   ): Promise<NewcomerTrackItem>;
+  listAbundantLife?(): Promise<AbundantLifeRecord[]>;
+  upsertAbundantLife?(memberId: number, input: UpsertAbundantLifeInput): Promise<AbundantLifeRecord>;
 }
