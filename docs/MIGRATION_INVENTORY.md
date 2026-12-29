@@ -80,3 +80,10 @@
 | **기존 구현 이관** | 교적 목록·검색·상태필터·요약 카드, 성도 등록, 개인 교적카드 상세, CSV/XLSX 스테이징 및 반영, 출석 일괄 생성/조회, 목양·심방 제한 기록/조회, 아동 연락처 마스킹 | `src/components/MembersWorkspace.tsx`로 이관 완료 (어댑터 분리) |
 | **기존 백엔드 API → UI 확장** | 성도 정보 수정(`PATCH`), 교적 이력 추가(`POST /history/`), 가정/세대 관리(`/households/`), 목장/조직 관리(`/groups/`), 새가족 단계 관리(`/newcomer/`) | `MembersWorkspace` 상세/탭에 통합 구현 |
 | **신규 개발 (v0.1 핸드오버 핵심)** | `MyMemberPanel`(회원 교적 연결 신청·대기·반려·승인·본인 주소 수정 및 409 충돌 비교), `LinkReviewPanel`(담당자 연결 심사), `MembersWorkspacePort` & `createHostMembersAdapter`, 역할별 독립 정적 데모 | `src/components/`, `src/adapters/`, `demo/`에 신규 구축 |
+
+## 2026-12-29 · Members 웹 패키지 자동 출시
+
+- 기존 업무 기능을 호스트 포트로 제공한다. 새누리3의 인증·권한·DB를 사용하며 제품에서 DB를 이관하거나 배포하지 않는다.
+- CI와 안정 태그 출시, 계약 대조, 소비자용 패키지 생성과 호스트 알림을 추가했다. 배포본에는 dist와 소비자용 메타데이터 및 문서만 담는다.
+- 로컬에서 npm test 8건, 자동화 테스트 8건, 타입 계약 검사, 라이브러리와 데모 빌드, 미리보기 패키지 생성을 확인했다.
+- 원격 태그 게시, GitHub App 알림, 실데이터 연동은 시험하지 않았다.

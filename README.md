@@ -68,3 +68,11 @@ npm.cmd pack --dry-run
 - [하나복 공통 아키텍처](docs/HANABOK_ARCHITECTURE.md)
 - [하나복 API 규격 v1](docs/HANABOK_API_CONTRACTS.md)
 - [하나복교적 첫 개발 지침](docs/HANABOK_MEMBERS_HANDOVER.md)
+
+## 새누리3 웹 패키지 출시
+
+통합 환경의 인증과 업무 데이터는 `saenuree3`의 Firebase에서만 관리한다. Members는 호스트가 제공한 포트로 기능을 실행한다. 독립 실행용 설정, 데모, 개발 의존성과 Firebase SDK는 출시 패키지에 포함하지 않는다.
+
+- PR과 main에서는 계약 호환성, 테스트, 빌드와 배포 파일 목록을 검사한다.
+- 버전을 0.1.0보다 높이고 잠금 파일과 일치시킨 뒤 main에 포함된 커밋에 동일한 안정 태그를 지정한다. 예를 들어 0.1.1에는 `v0.1.1`을 사용한다.
+- 태그 검사 후 GitHub Release에 tgz와 `release-manifest.json`을 게시한다. 알림에는 호스트 저장소로 범위를 제한한 GitHub App의 `HANABOK_APP_ID` 변수와 `HANABOK_APP_PRIVATE_KEY` 비밀값이 필요하다. 알림만 실패하면 해당 작업만 재실행한다. 기존 출시 파일은 덮어쓰지 않는다.
