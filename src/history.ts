@@ -106,7 +106,11 @@ export type Comparison = {
   heldRate: number | null;
   adjustedRate: number | null;
 };
+export type Calendar = { revision: number; slots: SessionSlot[] };
 export interface HistoryPort {
+  calendar?(q: Query): Promise<Calendar>;
+  publish?(q: Query, input: Calendar): Promise<Calendar>;
+
   compare?(q: Query, slots: SessionSlot[]): Promise<Comparison>;
   list(q: Query, filter: HistoryFilter): Promise<HistoryPage>;
   review(

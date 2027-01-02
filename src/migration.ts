@@ -1,5 +1,5 @@
 import type { Query } from "./configuration";
-export const targets = {
+const standard = {
   source: "성도 ID",
   name: "이름",
   member_no: "교적번호",
@@ -25,7 +25,8 @@ export const targets = {
   unknown: "미인식",
   skip: "가져오기 제외",
 } as const;
-export type Target = keyof typeof targets;
+export type Target = keyof typeof standard | `extra:${string}`;
+export const targets: Record<Target, string> = standard;
 export type Options = {
   system: string;
   sheet: number;
@@ -55,6 +56,7 @@ export type Scan = {
   sheets: string[];
   sheet: string;
   headers: string[];
+  custom?: Record<string, string>;
   mapping: Target[];
   warnings: string[];
   rows: Finding[];

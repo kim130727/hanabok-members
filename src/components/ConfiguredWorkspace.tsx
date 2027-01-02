@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+const RecoveryPanel = lazy(() => import("./RecoveryPanel"));
 const IdentityPanel = lazy(() => import("./IdentityPanel"));
 import { HistoryPanel } from "./HistoryPanel";
 import { RelationsPanel } from "./RelationsPanel";
@@ -114,12 +115,21 @@ export function ConfiguredWorkspace({ port }: { port: ChurchPort }) {
       </div>
     );
   const a = access;
+  const recovery =
+    port.recovery &&
+    a.management &&
+    a.grant.scope === "all" &&
+    a.grant.create &&
+    a.grant.edit
+      ? port.recovery
+      : undefined;
   const links = [
     ...a.menus,
     ...a.archives.map((k) => "archive:" + k),
     ...(a.management ? ["settings"] : []),
   ];
   const active =
+    (tab === "recovery" && recovery) ||
     (tab === "identity" && port.identity) ||
     links.includes(tab) ||
     a.cards.includes(tab as Feature)
@@ -163,8 +173,28 @@ export function ConfiguredWorkspace({ port }: { port: ChurchPort }) {
             계정·권한
           </button>
         )}
+        {recovery && (
+          <button
+            aria-pressed={active === "recovery"}
+            onClick={() => select("recovery")}
+          >
+            이관·복구
+          </button>
+        )}
       </nav>
-      {active === "identity" && port.identity ? (
+      {active === "recovery" && recovery ? (
+        <Suspense fallback={<p>확인 중…</p>}>
+          <RecoveryPanel
+            api={recovery}
+            key={port.sessionKey + a.version}
+            q={{
+              churchId: a.churchId,
+              feature: "directory",
+              version: a.version,
+            }}
+          />
+        </Suspense>
+      ) : active === "identity" && port.identity ? (
         <Suspense fallback={<p>조회 중…</p>}>
           <IdentityPanel
             key={port.sessionKey + a.version}

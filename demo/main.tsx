@@ -1,3 +1,4 @@
+import { browserVault } from "./adapters/vault";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RotateCcw, ShieldCheck, UserCheck, Users, Zap } from "lucide-react";
@@ -32,7 +33,7 @@ function loginForDemo(host: ReturnType<typeof createChurchDemo>, church: string,
 function DemoApp() {
   const [legacy, showLegacy] = useState(false);
   const [host] = useState(() => {
-    const demo = createChurchDemo(localStorage);
+    const demo = createChurchDemo(localStorage, undefined, undefined, browserVault());
     demo.install("A");
     demo.install("B");
     return demo;

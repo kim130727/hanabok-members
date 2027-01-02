@@ -82,3 +82,4 @@ export type {RelationPort, Input as RelationInput, Kind as RelationKind, Review 
 export * from "./history";
 
 export type * from "./identity";
+export type * from "./recovery";

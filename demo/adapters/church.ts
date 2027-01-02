@@ -1,3 +1,5 @@
+import { recoveryPort, inventory } from "./recovery";
+import { memoryVault, type Vault } from "./vault";
 import {
   supports,
   initial,
@@ -216,9 +218,22 @@ type Entry = {
   assigned: Role[];
 };
 type Version = Stamp & { config: Settings };
-type Database = Ledger & {
+export type Database = Ledger & {
+  stamps?: Record<string, string>;
+  serial?: string;
+  expected?: ReturnType<typeof inventory>;
+  restores?: {
+    at: string;
+    source: string;
+    before: string;
+    protected: boolean;
+  }[];
   identity: IdentityData;
   graph?: Graph;
+  calendars?: (import("../../src/history").Calendar & {
+    at: string;
+    by: string;
+  })[];
   journal?: Journal;
   history: Version[];
   entries: Entry[];
@@ -310,6 +325,7 @@ export function createChurchDemo(
   storage?: Pick<Storage, "getItem" | "setItem">,
   today: () => string = localDate,
   bridge: Bridge = syntheticERP,
+  vault: Vault = memoryVault(),
 ) {
   const snapshots = new Map<string, string | null | undefined>();
   const stores = new Map<string, Database>(),
@@ -331,7 +347,7 @@ export function createChurchDemo(
   }
   function loadSynthetic(id: string) {
     const saved = storage?.getItem(key(id));
-    snapshots.set(id, saved);
+    // Only acknowledge an external snapshot after validating the current tenant and grants.
     const db: Database = saved
       ? JSON.parse(saved)
       : seed(id, [
@@ -347,24 +363,52 @@ export function createChurchDemo(
         db.journal as unknown as ReturnType<typeof packJournal>,
       );
     check(db.church === id && db.history.length);
+    if (db.serial)
+      check(
+        db.identity && db.stamps && db.expected,
+        "현재 권한 정보가 없어 접근 보류",
+      );
     db.identity ??= initial();
     db.history.forEach((v) => {
       for (const k of ["education", "finance"] as const)
         v.config.grants[k] ??= clone(limits[k]);
       validate(v.config, id);
     });
+    if (stores.has(id) && saved !== snapshots.get(id))
+      check(
+        db.revision > stores.get(id)!.revision,
+        "409 외부 저장 버전 확인 필요",
+      );
+    snapshots.set(id, saved);
     return db;
   }
+  const unavailable = new Set<string>();
   // Refresh only this church. Keep the local principal, and discard stale detail views.
   function sync(storageKey: string | null) {
     if (!storage) return;
     for (const [id, before] of stores) {
       if (storageKey !== null && storageKey !== key(id)) continue;
-      const after = loadSynthetic(id);
-      if (after.revision === before.revision) continue;
+      let after: Database;
+      try {
+        if (
+          !unavailable.has(id) &&
+          storage.getItem(key(id)) === snapshots.get(id)
+        )
+          continue;
+        after = loadSynthetic(id);
+      } catch {
+        if (!unavailable.has(id)) {
+          unavailable.add(id);
+          notify(id);
+        }
+        continue;
+      }
+      const resumed = unavailable.delete(id);
       stores.set(id, after);
       if (
+        resumed ||
         after.history.at(-1)?.version !== before.history.at(-1)?.version ||
+        JSON.stringify(after.calendars) !== JSON.stringify(before.calendars) ||
         JSON.stringify(after.graph) !== JSON.stringify(before.graph) ||
         JSON.stringify(after.people) !== JSON.stringify(before.people)
       ) {
@@ -405,9 +449,35 @@ export function createChurchDemo(
   function persist(id: string, db: Database, settings = true) {
     const before = stores.get(id)!;
     const raw = storage?.getItem(key(id));
-    if (storage)
-      current((raw ? JSON.parse(raw).revision : 0) === before.revision);
-    const next = { ...db, revision: before.revision + 1 };
+    if (storage) current(raw === snapshots.get(id));
+    const serial = crypto.randomUUID();
+    // Domain stamps only certify immutable segments that have not been rewritten.
+    const stamp = (name: string, same: boolean) =>
+      (same && before.stamps?.[name]) || serial;
+    const stamps = {
+      people: stamp(
+        "people",
+        db.people === before.people &&
+          db.log === before.log &&
+          db.maps === before.maps,
+      ),
+      graph: stamp("graph", db.graph === before.graph),
+      journal: stamp("journal", db.journal === before.journal),
+      calendars: stamp("calendars", db.calendars === before.calendars),
+      values: stamp(
+        "values",
+        db.identity.values === before.identity.values ||
+          JSON.stringify(db.identity.values) ===
+            JSON.stringify(before.identity.values),
+      ),
+    };
+    const next = {
+      ...db,
+      stamps,
+      expected: inventory(db),
+      serial,
+      revision: before.revision + 1,
+    };
     storage?.setItem(
       key(id),
       JSON.stringify(
@@ -424,7 +494,18 @@ export function createChurchDemo(
     return () => {
       const live = stores.get(id)!;
       const version = live.history.at(-1)!.version + 1;
-      const config = { ...clone(db.history.at(-1)!.config), version };
+      check(
+        !db.graph &&
+          !live.graph &&
+          !db.journal &&
+          !live.journal &&
+          !live.identity.audit.length &&
+          !db.identity.audit.length &&
+          !live.log.length &&
+          !db.log.length,
+        "통합 복구 미리보기를 사용하세요.",
+      );
+      const config = { ...clone(live.history.at(-1)!.config), version };
       persist(id, {
         ...clone(db),
         history: [
@@ -473,8 +554,12 @@ export function createChurchDemo(
     >();
     const database = () => {
       check(active);
-      if (storage && storage.getItem(key(id)) !== snapshots.get(id))
+      if (
+        storage &&
+        (unavailable.has(id) || storage.getItem(key(id)) !== snapshots.get(id))
+      )
         sync(key(id));
+      check(!unavailable.has(id), "현재 권한 확인 필요");
       return stores.get(id)!;
     };
     const config = () => database().history.at(-1)!.config;
@@ -751,15 +836,32 @@ export function createChurchDemo(
         member_no: p.values.member_no ?? "",
         phone: p.values.phone,
       }));
-    function importer(q: Query) {
+    function importer(q: Query, custom = false) {
       check(role === "admin" && q.id === undefined);
       check(
-        !database().identity.fields.some((f) => f.mode === "required"),
+        custom ||
+          !database().identity.fields.some((f) => f.mode === "required"),
         "필수 추가 필드 매핑 재검사 필요",
       );
       return authorize(q, "create");
     }
     const port: ChurchPort & { close(): void } = {
+      recovery: recoveryPort(
+        (q) => {
+          check(
+            q.feature === "directory" &&
+              !q.archive &&
+              q.id === undefined &&
+              q.person === undefined &&
+              role === "admin",
+          );
+          const { grant } = authorize(q, "edit");
+          check(grant.scope === "all" && grant.create);
+          return database();
+        },
+        (db) => persist(id, db),
+        vault,
+      ),
       identity: identityPort({
         read: () => database().identity,
         settings: config,
@@ -860,7 +962,7 @@ export function createChurchDemo(
           persist(id, db, false);
         },
         (q, edit) => {
-          const p = importer(q);
+          const p = importer(q, true);
           if (edit) authorize(q, "edit");
           return p.fields;
         },

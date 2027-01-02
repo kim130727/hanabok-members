@@ -1,3 +1,4 @@
+import { supports, type IdentityData } from "./identity";
 import type { Data, Field, Query, Rule } from "../../src/configuration";
 import {
   targets,
@@ -29,6 +30,8 @@ export type Person = {
   origin?: Source;
 };
 type Change = {
+  source?: string;
+  extras?: { key: string; before?: string; after: string }[];
   line: number;
   before?: Person;
   memberId: number;
@@ -36,13 +39,20 @@ type Change = {
 };
 type Journal = { event: EventSummary; changes: Change[] };
 export type Ledger = {
+  identity: IdentityData;
   people: Person[];
   revision: number;
   nextId: number;
   log: Journal[];
   maps: Record<string, Target[]>;
 };
-type Proposal = { values: Data; origin: Source; old?: Person; status?: string };
+type Proposal = {
+  extra: Record<string, string>;
+  values: Data;
+  origin: Source;
+  old?: Person;
+  status?: string;
+};
 type Guard = (q: Query, edit?: boolean) => Record<Field, Rule>;
 const writable: Field[] = ["name", "member_no", "position", "phone", "email"];
 const ids: Target[] = [
@@ -75,11 +85,39 @@ function analyze(
 ) {
   const { headers, sheets, sheet, lines } = file;
   const key = JSON.stringify([o.system, o.history, headers]);
-  const saved = db.maps[key];
-  const mapping = o.mapping ?? saved ?? file.suggested;
+
+  const extraFields = new Map(
+    db.identity.fields
+      .filter(
+        (f) =>
+          !o.history &&
+          ["optional", "required"].includes(f.mode) &&
+          f.writers.includes("admin") &&
+          f.readers.includes("admin"),
+      )
+      .map((f) => ["extra:" + f.key, f]),
+  );
+  const custom = Object.fromEntries(
+    Array.from(extraFields, ([k, f]) => [
+      k,
+      "추가 · " + f.title + (f.mode === "required" ? " *" : ""),
+    ]),
+  );
+  const labels: Record<string, string> = { ...targets, ...custom };
+  const allowed = (t: Target) => Object.hasOwn(labels, t);
+  const saved = db.maps[key]?.every(allowed) ? db.maps[key] : undefined;
+  const mapping =
+    o.mapping ??
+    saved ??
+    file.suggested.map((t, i) => {
+      if (t !== "unknown") return t;
+      const candidates = Array.from(extraFields).filter(([, f]) =>
+        [f.key, f.title].some((x) => normalize(x) === normalize(headers[i])),
+      );
+      return candidates.length === 1 ? (candidates[0][0] as Target) : t;
+    });
   ensure(
-    mapping.length === headers.length &&
-      mapping.every((k) => Object.hasOwn(targets, k)),
+    mapping.length === headers.length && mapping.every(allowed),
     "열 매핑을 확인하세요.",
   );
   const warnings: string[] = [],
@@ -92,9 +130,13 @@ function analyze(
           (k) => rules[k as Field] === "required",
         ) as Target[]),
       ];
+  if (!o.history)
+    for (const f of db.identity.fields)
+      if (f.mode === "required") required.push(`extra:${f.key}`);
   if (!headers.length) warnings.push("제목 행이나 다른 시트를 선택하세요.");
   for (const k of required)
-    if (!mapping.includes(k)) warnings.push("필수 열 누락 · " + targets[k]);
+    if (!mapping.includes(k))
+      warnings.push("필수 열 누락 · " + (labels[k] ?? "추가 필드"));
   for (const [i, k] of mapping.entries()) {
     if (k === "unknown") {
       unknown.push(i + 1);
@@ -114,6 +156,7 @@ function analyze(
     sheets,
     sheet,
     headers,
+    custom,
     mapping,
     warnings,
     unknown,
@@ -148,6 +191,9 @@ function analyze(
   const registered = index("name", normalize),
     contacts = index("phone", digits),
     codes = index("member_no", normalize);
+  const existingExtras = new Map(
+    db.identity.values.map((x) => [x.member + ":" + x.key, x.value]),
+  );
   const only = o.only ? new Set(o.only) : undefined;
   for (const r of raw) {
     const line = r.line,
@@ -161,6 +207,7 @@ function analyze(
     }
     if (r.cells.length !== headers.length)
       note("열 수 불일치", r.cells.length + 1);
+    const extra: Record<string, string> = {};
     const values: Data = {},
       links: Source["keys"] = {};
     for (const [i, c] of r.cells.entries()) {
@@ -177,6 +224,16 @@ function analyze(
         if (required.includes(k)) {
           add(k === "source" ? "원본 ID 누락" : "필수값 누락");
           note("필수값 누락", i + 1);
+        }
+        continue;
+      }
+      const field = extraFields.get(k);
+      if (field) {
+        if ((c.raw ?? v).length > 100 || !supports(field, v))
+          note("추가 필드 형식 또는 선택지 오류", i + 1);
+        else {
+          extra[field.key] = v;
+          links[k] = c.raw ?? v;
         }
         continue;
       }
@@ -280,7 +337,14 @@ function analyze(
       if (status && old.status !== status)
         diff.push("상태 · " + (old.status || "—") + " → " + status);
       for (const [k, v] of Object.entries(links))
-        if (old.origin?.keys[k as Target] !== v)
+        if (k.startsWith("extra:")) {
+          if (
+            existingExtras.get(old.id + ":" + k.slice(6)) !==
+              extra[k.slice(6)] ||
+            old.origin?.keys[k as Target] !== v
+          )
+            diff.push(labels[k] + " 변경");
+        } else if (old.origin?.keys[k as Target] !== v)
           diff.push(targets[k as Target] + " 변경");
     }
     const kind =
@@ -294,7 +358,13 @@ function analyze(
               ? "change"
               : "same";
     if (kind === "create" || kind === "change")
-      plan.set(line, { old, values, origin, status: status || old?.status });
+      plan.set(line, {
+        extra,
+        old,
+        values,
+        origin,
+        status: status || old?.status,
+      });
     scan.rows.push({ line, kind, issues, diff });
     scan.summary[kind]++;
   }
@@ -378,6 +448,9 @@ export function migration<T extends Ledger>(
       );
       const db = structuredClone(read()),
         changes: Change[] = [];
+      const indexed = new Map(
+        db.identity.values.map((v) => [v.member + ":" + v.key, v]),
+      );
       const summary = event(s, "applied");
       for (const line of lines) {
         const row = s.plan.get(line);
@@ -410,7 +483,16 @@ export function migration<T extends Ledger>(
           summary.created++;
         }
         summary.skipped--;
+        const extras = Object.entries(row.extra).map(([key, after]) => {
+          const item = indexed.get(p.id + ":" + key),
+            before = item?.value;
+          if (item) item.value = after;
+          else db.identity.values.push({ member: p.id, key, value: after });
+          return { key, before, after };
+        });
         changes.push({
+          source: origin.source,
+          extras: extras.length ? extras : undefined,
           memberId: p.id,
           line,
           revision: p.revision,
@@ -452,6 +534,15 @@ export function migration<T extends Ledger>(
           "후속 변경이 있어 취소할 수 없습니다.",
         );
       }
+      for (const c of undo.values())
+        for (const x of c.extras ?? []) {
+          const v = db.identity.values.find(
+            (v) => v.member === c.memberId && v.key === x.key,
+          );
+          ensure(v && v.value === x.after, "후속 추가 필드 변경 확인");
+          if (x.before !== undefined) v.value = x.before;
+          else db.identity.values.splice(db.identity.values.indexOf(v), 1);
+        }
       db.people = db.people.flatMap((p) => {
         const c = undo.get(p.id);
         if (!c) return [p];

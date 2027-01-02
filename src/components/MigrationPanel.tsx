@@ -243,11 +243,13 @@ export function MigrationPanel({
                       if (file) run(() => inspect(file, next));
                     }}
                   >
-                    {Object.entries(targets).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
+                    {Object.entries({ ...targets, ...scan.custom }).map(
+                      ([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
               ))}

@@ -197,6 +197,18 @@ async function large8(browser) {
   await open8(p, "attendance");
   await p.getByText("조회 결과 10000건", { exact: true }).waitFor();
   const end = await metrics();
+  const reads = [Math.round(end[0] - after[0])];
+  for (let i = 0; i < 2; i++) {
+    const t = await metrics();
+    await p.reload();
+    await open8(p, "attendance");
+    await p.getByText("조회 결과 10000건", { exact: true }).waitFor();
+    const result = await metrics();
+    reads.push(Math.round(result[0] - t[0]));
+    heap.push(result[1]);
+  }
+  console.log("Chrome 10k reads ms", reads);
+  await sampleChrome(browser);
   console.log(
     "Chrome large timings",
     Math.round(after[0] - before[0]),
@@ -320,10 +332,105 @@ async function accessFlow(p, initial, fit = async () => {}) {
   await role("admin");
   await button(p, "교인 등록").waitFor();
 }
+async function recoveryFlow(p, initial, fit = async () => {}) {
+  const click = (name) => button(p, name).click();
+  const summary = (name) => p.getByText(name, { exact: true }).click();
+  const fill = (label, value) =>
+    p.getByLabel(label, { exact: true }).fill(value);
+  await summary("CSV · XLSX 이관");
+  await button(p, "행 대응표").first().click();
+  const mapped = await p
+    .getByText(/^2행 → #[0-9]+$/)
+    .first()
+    .innerText();
+  const memberId = mapped.split("#")[1];
+  assert.ok(Number(memberId) > 0);
+  if (initial) {
+    await click("계정·권한");
+    await summary("추가 필드 관리");
+    await fill("처리 근거", "시연 추가");
+    await fill("필드 키", "tag");
+    await fill("표시명", "합성코드");
+    await click("필드 설정 저장");
+    await summary("추가 필드 조회·입력");
+    await pick8(p, "추가 필드", "tag");
+    await fill("처리 근거", "시연 값");
+    await fill("확인한 교인 ID", memberId);
+    await fill("합성코드", "SYN_T");
+    await click("값 저장");
+    await button(p, "값 저장").waitFor({ state: "hidden" });
+    await p.getByText("추가 필드 조회·입력", { exact: true }).waitFor();
+    await p
+      .getByLabel("처리 근거")
+      .evaluate((el) => el.value)
+      .then((v) => assert.equal(v, ""));
+    await click("이관·복구");
+    await p.getByText(/내부 참조 검사 통과/).waitFor();
+    await click("교회 백업");
+    await p.getByText("합성 백업 저장 완료", { exact: true }).waitFor();
+    await click("복구 미리보기");
+    await button(p, "검사본 복구 승인").waitFor();
+    await fit();
+    await click("검사본 복구 승인");
+  } else await click("이관·복구");
+  await p.getByText(/복구 기록.*동일 버전 복구/).waitFor();
+  await p.reload();
+  await click("계정·권한");
+  await summary("추가 필드 조회·입력");
+  await pick8(p, "추가 필드", "tag");
+  await click("값 검색");
+  await p.getByText("#" + memberId + " · SYN_T", { exact: true }).waitFor();
+  await fit();
+  await pick8(p, "시연 역할", "none");
+  await p.getByText("배정된 업무가 없습니다.").waitFor();
+  assert.equal(await button(p, "이관·복구").count(), 0);
+  await pick8(p, "시연 역할", "member");
+  await pick8(p, "합성 인증 계정", "U1");
+  await click("계정·권한");
+  await click("본인 헌금 조회");
+  await p.getByText(/300,000원.*처리 중/).waitFor();
+  await pick8(p, "시연 역할", "admin");
+  await button(p, "교인 등록").waitFor();
+}
+async function sampleChrome(browser) {
+  if (process.platform !== "win32") return;
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    const ids = processInfo
+      .map((p) => p.id)
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+    if (!ids.length) return;
+    const { execFileSync } = await import("node:child_process");
+    const bytes = Number(
+      execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "(Get-Process -Id " +
+            ids.join(",") +
+            " -ErrorAction SilentlyContinue | Measure-Object -Property WorkingSet64 -Sum).Sum",
+        ],
+        { windowsHide: true, encoding: "utf8", timeout: 15000 },
+      ).trim(),
+    );
+    if (Number.isFinite(bytes) && bytes > 0)
+      console.log(
+        "test Chrome working set sample MiB",
+        Math.round(bytes / 1048576),
+      );
+  } catch {
+    console.log("Chrome working set unavailable");
+  } finally {
+    await session.detach();
+  }
+}
 async function compareStartup(browser) {
   const previous = await preview({
     configFile: false,
-    build: { outDir: process.env.H05D_DIST },
+    build: { outDir: process.env.H05E_DIST },
     preview: { host: "127.0.0.1", port: 4199, strictPort: true },
   });
   try {
@@ -351,7 +458,7 @@ async function compareStartup(browser) {
         await p.close();
       }
       console.log(
-        host === origin ? "H05E" : "H05D",
+        host === origin ? "H05F" : "H05E",
         "first, switch ms",
         samples,
       );
@@ -372,7 +479,7 @@ try {
       "--no-first-run",
     ],
   });
-  if (process.env.H05D_DIST) await compareStartup(browser);
+  if (process.env.H05E_DIST) await compareStartup(browser);
   for (const width of [1280, 390]) {
     const context = await browser.newContext({
       viewport: { width, height: 844 },
@@ -633,6 +740,7 @@ try {
     await work8(page);
     await fit();
     await accessFlow(page, true, fit);
+    await recoveryFlow(page, true, fit);
     assert.deepEqual(errors, []);
     console.log("Chrome", width, "PASS");
     await context.close();
@@ -714,6 +822,7 @@ try {
           await pick8(p, "시연 역할", "admin");
         }
         await accessFlow(p, initial);
+        await recoveryFlow(p, initial);
         if (!initial) {
           await p.getByText("CSV · XLSX 이관", { exact: true }).click();
           await p.getByRole("button", { name: "행 대응표" }).click();

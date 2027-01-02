@@ -4,6 +4,7 @@ type Ref = { churchId: string; memberId: number; donor: string };
 type Input = Ref & { year: number; withdraw: boolean; withdrawn: boolean };
 export type Bridge = (input: Input) => Promise<unknown>;
 const donors = [
+  { ref: "D3", member: 3, kind: "person", confirmed: true },
   { ref: "D1", member: 1, kind: "person", confirmed: true },
   { ref: "D1B", member: 1, kind: "person", confirmed: true },
   { ref: "D2", member: 2, kind: "person", confirmed: true },

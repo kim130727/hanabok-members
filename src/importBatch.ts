@@ -15,7 +15,7 @@ export const statuses = new Map([
 ]);
 
 // Retain physical line numbers even for blank lines and quoted multiline cells.
-export function csvRows(input: string, includeBlank = false) {
+export function csvRows(input: string, includeBlank = false, preserveWhitespace = false) {
   const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const rows: { number: number; cells: string[] }[] = [];
   let cells: string[] = [], value = "", line = 1, start = 1;
@@ -27,7 +27,7 @@ export function csvRows(input: string, includeBlank = false) {
       else if (c === '"') { quoted = false; closed = true; }
       else { value += c; if (c === "\n") line++; }
     } else if (c === "," || c === "\n") {
-      cells.push(value.trim());
+      cells.push(preserveWhitespace ? value : value.trim());
       value = "";
       closed = false;
       if (c === "\n") {

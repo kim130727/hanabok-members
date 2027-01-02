@@ -1,3 +1,4 @@
+import type { Calendar } from "../../src/history";
 import {
   historyColumns,
   historyTypes,
@@ -35,7 +36,12 @@ type Batch = {
   cancelled?: string;
 };
 export type Journal = Batch[];
-type DB = Ledger & { church: string; graph?: Graph; journal?: Journal };
+type DB = Ledger & {
+  calendars?: (Calendar & { at: string; by: string })[];
+  church: string;
+  graph?: Graph;
+  journal?: Journal;
+};
 type Gate = (q: Query) => Grant;
 const fields = Object.keys(historyColumns) as (keyof HistoryInput)[];
 const stored = [
@@ -56,18 +62,25 @@ export function packJournal(journal: Journal) {
 export function unpackJournal(packed: ReturnType<typeof packJournal>): Journal {
   return packed.map(({ keys, rows, ...b }) => ({
     ...b,
-    rows: rows.map(
-      (values) =>
-        Object.fromEntries(
-          keys.flatMap((k, i) => (values[i] == null ? [] : [[k, values[i]]])),
-        ) as Row,
-    ),
+    rows: rows.map((values) => {
+      const row: Record<string, unknown> = {};
+      for (let i = 0; i < keys.length; i++)
+        if (values[i] != null && stored.includes(keys[i]))
+          row[keys[i]] = values[i];
+      return row as Row;
+    }),
   }));
 }
 const current = (db: DB) => db.journal?.filter((b) => !b.cancelled) ?? [];
 export function protectLinks(db: DB) {
-  if (!db.journal?.length) return;
+  if (!db.journal?.length && !db.calendars?.length) return;
   const links = historicalLinks(db);
+  check(
+    db.calendars
+      ?.at(-1)
+      ?.slots.every((x) => links.unitAt(x.system, x.org, x.date)) ?? true,
+    "연결된 개최 회차 확인",
+  );
   for (const b of current(db))
     for (const r of b.rows) {
       const bound = links.resolve(b.system, r.person, r.date!, r.org, r.home);
@@ -422,8 +435,50 @@ export function historyPort<T extends DB>(
     );
     return a;
   }
-  return {
+  function calendar(q: Query) {
+    check(
+      q.feature === "attendance" &&
+        !q.archive &&
+        q.person === undefined &&
+        gate(q).scope === "all" &&
+        ["admin", "clerk"].includes(role),
+    );
+    const current = read().calendars?.at(-1);
+    return {
+      revision: current?.revision ?? 0,
+      slots: structuredClone(current?.slots ?? []),
+    };
+  }
+  const api: HistoryPort = {
     subscribe,
+    async calendar(q) {
+      return calendar(q);
+    },
+    async publish(q, input) {
+      q = { ...q };
+      input = structuredClone(input);
+      const db = read();
+      check(
+        calendar(q).revision === input.revision && gate(q).edit,
+        "409 회차 원장 재조회 필요",
+      );
+      await api.compare!(q, input.slots);
+      check(
+        read() === db &&
+          calendar(q).revision === input.revision &&
+          gate(q).edit,
+        "409 회차 원장 재조회 필요",
+      );
+      const value = {
+        slots: input.slots,
+        revision: input.revision + 1,
+        by: actor,
+        at: new Date().toISOString(),
+      };
+      save({ ...db, calendars: [...(db.calendars ?? []), value] });
+      invalidate(["admin", "clerk"]);
+      return calendar(q);
+    },
     async compare(q, slots) {
       check(
         q.feature === "attendance" &&
@@ -435,15 +490,15 @@ export function historyPort<T extends DB>(
       check(Array.isArray(slots) && slots.length > 0 && slots.length <= 1000);
       const db = read(),
         links = historicalLinks(db);
-      const marks = new Map<string, string>(),
+      const marks = new Map<string, { system: string; row: Row }>(),
         seen = new Set<string>();
       for (const batch of current(db)) {
         if (batch.kind !== "attendance") continue;
         for (const r of batch.rows) {
-          marks.set(
-            JSON.stringify([r.date, r.meeting, r.session, r.person]),
-            r.status!,
-          );
+          marks.set(JSON.stringify([r.date, r.meeting, r.session, r.person]), {
+            system: batch.system,
+            row: r,
+          });
         }
       }
       const totals = {
@@ -466,6 +521,7 @@ export function historyPort<T extends DB>(
             typeof cancelled === "boolean",
           "회차 입력 확인",
         );
+        check(links.unitAt(system, org, date), "해당 일자에 없는 조직");
         const key = JSON.stringify([system, org, date, meeting, session]);
         check(!seen.has(key), "중복 회차");
         seen.add(key);
@@ -480,7 +536,13 @@ export function historyPort<T extends DB>(
           check(!seen.has(mark), "중복 대상자");
           seen.add(mark);
           totals.eligible++;
-          const value = marks.get(mark);
+          const hit = marks.get(mark);
+          const value =
+            hit &&
+            hit.system === system &&
+            (!hit.row.org || hit.row.org === org)
+              ? hit.row.status
+              : undefined;
           if (
             value === "PRESENT" ||
             value === "ABSENT" ||
@@ -619,6 +681,19 @@ export function historyPort<T extends DB>(
             result.same++;
             continue;
           }
+          if (kind === "attendance" && db.calendars?.length) {
+            const slot = db.calendars
+              .at(-1)!
+              .slots.find(
+                (x) =>
+                  x.system === system &&
+                  x.date === row.date &&
+                  x.org === row.org &&
+                  x.meeting === row.meeting &&
+                  x.session === row.session,
+              );
+            check(slot && !slot.cancelled, "모임 회차 미개최 또는 취소");
+          }
           if (!care(kind)) {
             const k = natural(kind, row);
             check(!unique.has(k), "회차 또는 기수 중복");
@@ -714,4 +789,64 @@ export function historyPort<T extends DB>(
       invalidate([actor]);
     },
   };
+  return api;
+}
+
+export function checkHistory(
+  db: DB,
+  links: ReturnType<typeof historicalLinks>,
+) {
+  const records = new Set<string>(),
+    keys = new Set<string>();
+  try {
+    for (const b of current(db))
+      for (const r of b.rows) {
+        const id = JSON.stringify([b.kind, b.system, r.record]);
+        if (
+          records.has(id) ||
+          !r.record ||
+          !day(r.date) ||
+          !r.staff ||
+          !validStaff(b.kind, r.staff, r.visibility) ||
+          (r.church && r.church !== db.church)
+        )
+          return false;
+        records.add(id);
+        const bound = links.resolve(b.system, r.person, r.date!, r.org, r.home);
+        if (
+          !r.member ||
+          links.member(b.system, r.member)?.id !== r.person ||
+          bound.unit !== r.unit ||
+          bound.household !== r.household ||
+          (r.org && !bound.unit) ||
+          (r.home && !bound.household)
+        )
+          return false;
+        if (care(b.kind)) {
+          if (
+            !r.body ||
+            !r.visibility ||
+            (!r.sealed &&
+              !visibility.includes(r.visibility as PastoralVisibility))
+          )
+            return false;
+          continue;
+        }
+        const k = b.kind + natural(b.kind, r);
+        if (keys.has(k) || !status(b.kind, r.status)) return false;
+        keys.add(k);
+        if (
+          b.kind === "education"
+            ? !r.course ||
+              !r.name ||
+              !r.cohort ||
+              (r.end && (!day(r.end) || r.end < r.date!))
+            : !r.meeting || !r.session
+        )
+          return false;
+      }
+    return true;
+  } catch {
+    return false;
+  }
 }

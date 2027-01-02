@@ -2,7 +2,7 @@ import type { Cell } from "exceljs";
 import { csvRows } from "../../src/importBatch";
 import { targets, type Options, type Target } from "../../src/migration";
 
-type Value = { text: string; numeric?: boolean; issue?: string };
+type Value = { raw?: string; text: string; numeric?: boolean; issue?: string };
 export type Line = {
   line: number;
   cells: Value[];
@@ -50,17 +50,18 @@ function cell(c: Cell): Value {
     if ("formula" in v || "sharedFormula" in v)
       return { text: "", issue: "수식" };
     if ("error" in v) return { text: "", issue: "오류" };
-    if ("richText" in v)
-      return {
-        text: v.richText
-          .map((x) => x.text)
-          .join("")
-          .trim(),
-      };
-    if ("text" in v) return { text: v.text.trim() };
+    if ("richText" in v) {
+      const raw = v.richText.map((x) => x.text).join("");
+      return { text: raw.trim(), raw };
+    }
+    if ("text" in v) return { text: v.text.trim(), raw: v.text };
     return { text: "", issue: "형식 오류" };
   }
-  return { text: String(v).trim(), numeric: typeof v === "number" };
+  return {
+    raw: String(v),
+    text: String(v).trim(),
+    numeric: typeof v === "number",
+  };
 }
 export async function readSource(file: File, o: Options) {
   if (
@@ -116,10 +117,12 @@ export async function readSource(file: File, o: Options) {
       text = new TextDecoder("euc-kr", { fatal: true }).decode(buf);
     }
     if (text.includes("\0")) throw Error("CSV 형식 오류");
-    lines = csvRows(text, true).map((r) => ({
+    lines = csvRows(text, true, true).map((r) => ({
       line: r.number,
       cells: r.cells.map((text) =>
-        text.startsWith("=") ? { text: "", issue: "수식" } : { text },
+        text.trimStart().startsWith("=")
+          ? { text: "", issue: "수식" }
+          : { text: text.trim(), raw: text },
       ),
     }));
   } else throw Error("CSV 또는 XLSX만 지원합니다.");

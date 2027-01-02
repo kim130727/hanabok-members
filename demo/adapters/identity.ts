@@ -115,11 +115,13 @@ export const supports = (f: Extra, v: string) =>
   typeof v === "string" &&
   v.length <= 100 &&
   (v.trim()
-    ? f.type === "date"
-      ? date(v)
-      : f.type === "choice"
-        ? f.options.includes(v)
-        : true
+    ? f.type === "number"
+      ? /^[+-]?\d+(?:\.\d+)?$/.test(v) && Number.isFinite(Number(v))
+      : f.type === "date"
+        ? date(v)
+        : f.type === "choice"
+          ? f.options.includes(v)
+          : true
     : f.mode !== "required");
 export function identityPort({
   read,
@@ -340,7 +342,7 @@ export function identityPort({
               typeof f.key === "string" &&
               /^[a-z][a-z0-9_]{0,29}$/.test(f.key) &&
               text(f.title) &&
-              ["text", "choice", "date"].includes(f.type) &&
+              ["number", "text", "choice", "date"].includes(f.type) &&
               ["optional", "required", "readonly", "hidden"].includes(f.mode) &&
               Array.isArray(f.readers) &&
               Array.isArray(f.writers) &&

@@ -402,6 +402,7 @@ export default function IdentityPanel({
                     }
                   >
                     <option value="text">문자</option>
+                    <option value="number">숫자</option>
                     <option value="choice">선택</option>
                     <option value="date">날짜</option>
                   </select>

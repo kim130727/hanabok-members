@@ -110,6 +110,7 @@ function Timeline({
   const [review, stage] = useState<HistoryReview>(),
     [offset, move] = useState(0),
     [stat, scroll] = useState(0);
+  const [calendarVersion, revision] = useState(0);
   const [slots, schedule] = useState<SessionSlot[]>([]),
     [comparison, compare] = useState<Comparison>();
   const pct = (n: number | null) =>
@@ -235,6 +236,41 @@ function Timeline({
               {api.compare && page.compareAllowed && (
                 <details>
                   <summary>개최 회차별 출석률 비교</summary>
+                  {api.calendar && (
+                    <div className="hm-line">
+                      <button
+                        onClick={() =>
+                          run(async () => {
+                            const x = await api.calendar!(q);
+                            revision(x.revision);
+                            schedule(x.slots);
+                            compare(undefined);
+                          })
+                        }
+                      >
+                        회차 원장 조회
+                      </button>
+                      {api.publish && page.canWrite && (
+                        <button
+                          disabled={!slots.length}
+                          onClick={() =>
+                            run(async () => {
+                              const x = await api.publish!(q, {
+                                revision: calendarVersion,
+                                slots,
+                              });
+                              revision(x.revision);
+                              schedule(x.slots);
+                              report("회차 원장 저장 완료");
+                            })
+                          }
+                        >
+                          회차 원장 저장
+                        </button>
+                      )}
+                      <span>v{calendarVersion} · 합성 개최 원장</span>
+                    </div>
+                  )}
                   <p>
                     시작일·조직 코드·모임·회차와 아래 원본 시스템을 확인한 후
                     회차를 추가하세요. 기준일 소속 명부를 사용합니다.
@@ -312,8 +348,13 @@ function Timeline({
                       사유결석 {comparison.EXCUSED} · 미등록{" "}
                       {comparison.missing}
                       <br />
-                      출석 / 기록 {pct(comparison.recordedRate)} · 출석과 지각 /
-                      전체 대상 {pct(comparison.heldRate)} · 사유결석 제외 시{" "}
+                      출석 / 기록 {comparison.PRESENT}/
+                      {comparison.eligible - comparison.missing}{" "}
+                      {pct(comparison.recordedRate)} · 출석과 지각 / 전체 대상{" "}
+                      {comparison.PRESENT + comparison.LATE}/
+                      {comparison.eligible} {pct(comparison.heldRate)} ·
+                      사유결석 제외 시 {comparison.PRESENT + comparison.LATE}/
+                      {comparison.eligible - comparison.EXCUSED}{" "}
                       {pct(comparison.adjustedRate)}
                     </p>
                   )}

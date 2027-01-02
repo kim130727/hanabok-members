@@ -17,7 +17,7 @@ export type Assignment = {
 export type Extra = {
   key: string;
   title: string;
-  type: "text" | "choice" | "date";
+  type: "number" | "text" | "choice" | "date";
   options: string[];
   mode: "required" | "optional" | "hidden" | "readonly";
   readers: Role[];

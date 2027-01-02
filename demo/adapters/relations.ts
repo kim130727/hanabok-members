@@ -91,7 +91,7 @@ function requireValue(
 ): asserts ok {
   if (!ok) throw Error(msg);
 }
-function materialize(g: Graph) {
+export function materialize(g: Graph) {
   const dead = new Set(g.batches.filter((x) => x.undo).map((x) => x.id));
   const visible = g.nodes.filter((r) => !dead.has(r.batch));
   const ends = new Map(
@@ -854,6 +854,9 @@ export function historicalLinks(db: DB) {
           : undefined,
       };
     },
+    unitAt(system: string, org: string, day: string) {
+      return units.get(key(system, org))?.some((x) => live(x, day)) ?? false;
+    },
     roster(system: string, org: string, day: string) {
       const unit = units.get(key(system, org))?.find((x) => live(x, day));
       return new Set(
@@ -867,4 +870,41 @@ export function historicalLinks(db: DB) {
       );
     },
   };
+}
+
+export function checkGraph(db: DB) {
+  if (!db.graph) return true;
+  const g = db.graph,
+    links = historicalLinks(db);
+  const batches = new Map(g.batches.map((b) => [b.id, 0]));
+  const seen = new Set<string>();
+  for (const r of g.nodes) {
+    if (!batches.has(r.batch)) return false;
+    batches.set(r.batch, batches.get(r.batch)! + 1);
+  }
+  if (g.batches.some((b) => b.count !== batches.get(b.id))) return false;
+  for (const r of materialize(g)) {
+    const id = key(r.system, r.ref);
+    if (
+      seen.has(id) ||
+      classify(r) ||
+      (r.church && r.church !== db.church) ||
+      (r.member && links.member(r.system, r.member)?.id !== r.person) ||
+      (r.head && links.member(r.system, r.head)?.id !== r.leader)
+    )
+      return false;
+    if (
+      r.kind === "seat" &&
+      (!r.person ||
+        !r.uid ||
+        links.resolve(r.system, r.person, r.from, r.org).unit !== r.uid)
+    )
+      return false;
+    seen.add(id);
+  }
+  let ok = true;
+  validate(g, () => {
+    ok = false;
+  });
+  return ok;
 }

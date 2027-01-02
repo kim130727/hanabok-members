@@ -103,6 +103,7 @@ export interface Query {
   id?: number;
 }
 export interface ChurchPort {
+  recovery?: import("./recovery").RecoveryPort;
   identity?: import("./identity").IdentityPort;
   history?: import("./history").HistoryPort;
   relations?: import("./relations").RelationPort;
