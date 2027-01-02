@@ -1,5 +1,7 @@
 # 하나복교적(`hanabok-members`) 기능 보존 검증표 (`FEATURE_PARITY.md`)
 
+> 타프로그램 교적 이관은 아래 기존 호스트 이관과 별도다. [전환 계획](../todo/External_Members_Migration_Plan_v1.0.md)의 XLSX 열·건수 점검은 로컬 도구로 제공한다. 운영 파일 형식, 관계·이력 반영과 권한 대조는 미검증 상태다.
+
 - **작성일**: 2026-12-24
 - **대상 버전**: `v0.1.0`
 - **원본 기준**: `C:\projects\saenuree3@643c5c7`

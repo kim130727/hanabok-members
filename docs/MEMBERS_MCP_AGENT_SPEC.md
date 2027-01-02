@@ -1,6 +1,6 @@
 # 하나복교적(`@hanabok/members`) MCP 및 OS 에이전트 연동 기술명세서 v1.0
 
-> 관련 문서: [MCP 공통 아키텍처](MCP_ARCHITECTURE.md) · [하나복 공통 아키텍처](HANABOK_ARCHITECTURE.md) · [하나복 API 규격 v1](HANABOK_API_CONTRACTS.md) · [AGENTS.md](../AGENTS.md)
+> 관련 문서: [MCP 공통 아키텍처](archive/MCP_ARCHITECTURE.md) · [하나복 공통 아키텍처](archive/HANABOK_ARCHITECTURE.md) · [하나복 API 규격 v1](archive/HANABOK_API_CONTRACTS.md) · [AGENTS.md](../AGENTS.md)
 
 ## 1. 목적 및 적용 범위
 

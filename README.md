@@ -1,9 +1,11 @@
 # 하나복교적 (`@hanabok/members`)
 
+[기술 문서](docs/README.md) · [향후 개발](todo/README.md)
+
 하나복(Hanabok) 교회 통합 사역 플랫폼의 **교적관리 · 회원 마이페이지 연계** 독립 React/TypeScript 제품 패키지(`v0.1.0`)입니다.
 
 - 기존 `C:\projects\saenuree3`의 교적관리(`MembersWorkspace`) 기능과 공통 연동 규격(`contracts/v1`)을 보존·이관하여 독립 패키지 및 정적 데모로 제공합니다.
-- 자체 Django 서버나 DB를 포함하지 않으며, 실제 운영 시에는 호스트(`saenuree3`)가 세션·권한·DB 저장을 담당하고 어댑터를 통해 연결합니다.
+- 자체 Django 서버나 DB를 포함하지 않으며, 실제 운영 시에는 호스트(`hanabok-os`)가 세션·권한·DB 저장을 담당하고 어댑터를 통해 연결합니다.
 
 ## 주요 제공 컴포넌트
 
@@ -64,14 +66,17 @@ npm.cmd pack --dry-run
 
 - [이관 대상 인벤토리](docs/MIGRATION_INVENTORY.md)
 - [기능 보존 검증표](docs/FEATURE_PARITY.md)
-- [하나복 통합 기획안](docs/HANABOK_PLAN.md)
-- [하나복 공통 아키텍처](docs/HANABOK_ARCHITECTURE.md)
-- [하나복 API 규격 v1](docs/HANABOK_API_CONTRACTS.md)
-- [하나복교적 첫 개발 지침](docs/HANABOK_MEMBERS_HANDOVER.md)
+
+### 이관 당시 참고 자료
+
+- [하나복 통합 기획안](docs/archive/HANABOK_PLAN.md)
+- [하나복 공통 아키텍처](docs/archive/HANABOK_ARCHITECTURE.md)
+- [하나복 API 규격 v1](docs/archive/HANABOK_API_CONTRACTS.md)
+- [하나복교적 첫 개발 지침](docs/archive/HANABOK_MEMBERS_HANDOVER.md)
 
 ## 새누리3 웹 패키지 출시
 
-통합 환경의 인증과 업무 데이터는 `saenuree3`의 Firebase에서만 관리한다. Members는 호스트가 제공한 포트로 기능을 실행한다. 독립 실행용 설정, 데모, 개발 의존성과 Firebase SDK는 출시 패키지에 포함하지 않는다.
+공용 업무 포털에서는 `hanabok-os`가 인증과 데이터 연결을 담당한다. Members는 호스트가 제공한 포트로 기능을 실행한다. 독립 실행용 설정, 데모, 개발 의존성과 Firebase SDK는 출시 패키지에 포함하지 않는다.
 
 - PR과 main에서는 계약 호환성, 테스트, 빌드와 배포 파일 목록을 검사한다.
 - 버전을 0.1.0보다 높이고 잠금 파일과 일치시킨 뒤 main에 포함된 커밋에 동일한 안정 태그를 지정한다. 예를 들어 0.1.1에는 `v0.1.1`을 사용한다.

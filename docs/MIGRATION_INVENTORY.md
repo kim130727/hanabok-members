@@ -1,5 +1,9 @@
 # 하나복교적(`hanabok-members`) 이관 대상 인벤토리 (`MIGRATION_INVENTORY.md`)
 
+## 타프로그램 교적 이관 준비 (2027-01-02)
+
+[전환 계획](../todo/External_Members_Migration_Plan_v1.0.md)에 따라 명부·가족·소속·출석·심방·상담·양육을 대상으로 한다. [읽기 전용 도구](../scripts/external_members_check.py)는 별도 Python 환경의 openpyxl 3.1을 사용한다. 운영 이관과 호스트 연동은 미실시다.
+
 - **작성일**: 2026-12-24
 - **원본 저장소**: `C:\projects\saenuree3` (읽기 전용 참조, 기준 커밋 `643c5c7`)
 - **대상 저장소**: `C:\projects\hanabok-members` (초기 버전 `v0.1.0`)
@@ -68,7 +72,7 @@
 
 | 대상 | 분류 | 비고 |
 |---|---|---|
-| `docs/HANABOK_PLAN.md`, `HANABOK_ARCHITECTURE.md`, `HANABOK_API_CONTRACTS.md`, `HANABOK_VERSION_POLICY.md`, `HANABOK_MEMBERS_HANDOVER.md`, `OPEN_SOURCE_REFERENCES.md`, `DECISIONS.md` 등 | 참고용 문서 | `docs/`에 보존 완료 |
+| `docs/archive/HANABOK_PLAN.md`, `HANABOK_ARCHITECTURE.md`, `HANABOK_API_CONTRACTS.md`, `HANABOK_VERSION_POLICY.md`, `HANABOK_MEMBERS_HANDOVER.md`, `OPEN_SOURCE_REFERENCES.md`, `DECISIONS.md` 등 | 참고용 문서 | `docs/`에 보존 완료 |
 | `.git`, `.env`, `node_modules`, `.venv`, `db.sqlite3`, `backups/`, `.wrangler/`, `wrangler.jsonc`, `tsconfig.tsbuildinfo`, 운영 데이터/개인정보, 사용자 업로드 파일 | 이관 제외 | 보안 원칙에 따라 일절 복사하지 않음 |
 
 ---
