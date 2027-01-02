@@ -91,3 +91,29 @@
 - CI와 안정 태그 출시, 계약 대조, 소비자용 패키지 생성과 호스트 알림을 추가했다. 배포본에는 dist와 소비자용 메타데이터 및 문서만 담는다.
 - 로컬에서 npm test 8건, 자동화 테스트 8건, 타입 계약 검사, 라이브러리와 데모 빌드, 미리보기 패키지 생성을 확인했다.
 - 원격 태그 게시, GitHub App 알림, 실데이터 연동은 시험하지 않았다.
+
+## H-02 · 2027-01-02
+
+`src/importBatch.ts`의 검사와 중복 대조를 데모와 공유한다. `hostAdapter`와 `MembersWorkspace`에서 빈 결과를 차단한다. 추가 의존성 없음. [합성 검증 결과와 미검증 범위](FEATURE_PARITY.md#h-02--2027-01-02)를 참고한다.
+
+## H-05A · 2027-01-02
+
+- [교회 설정 포트](../src/configuration.ts)와 [설정 기반 화면](../src/components/ConfiguredWorkspace.tsx)을 선택적으로 연결했다. 기존 MembersWorkspacePort와 기존 시연은 유지한다.
+- [독립 합성 호스트](../demo/adapters/church.ts)에서만 설치·버전·복구와 역할 전환을 시험한다. 패키지에 시연 데이터나 역할 선택기를 포함하지 않는다.
+- [H-02 CSV 검사기](../src/importBatch.ts)에 선택적 열 검사를 추가했다. 실제 DB와 외부 파일 전환은 [인수 계획](../todo/External_Members_Migration_Plan_v1.0.md)을 따른다.
+
+## H-05B · 2027-01-02
+
+- [선택형 이관 포트](../src/migration.ts)와 [명부 이관 화면](../src/components/MigrationPanel.tsx)을 추가했다. 기존 CSV 포트의 호출 형식은 유지한다.
+- [합성 파일 리더](../demo/adapters/source.ts)와 [배치 처리](../demo/adapters/migration.ts)는 시연 전용이다. ExcelJS는 개발 의존성으로 분리했다.
+- [읽기 전용 점검 도구](../scripts/external_members_check.py)는 main dd6725a의 원문을 사용한다. Python용 openpyxl 3.1 계열 패키지 디렉터리를 H05B_PY에 지정하여 npm test를 실행하면 외부 대조가 포함된다. 미지정 시 해당 1건은 건너뛴다.
+
+## H-05C · 2027-01-02
+
+- [선택형 관계 포트](../src/relations.ts)와 [교적카드·기준일 조회](../src/components/RelationsPanel.tsx)를 구성했다. 기존 포트에서 관계 기능을 제공하지 않으면 새 화면을 열지 않는다.
+- [교회별 합성 어댑터](../demo/adapters/church.ts)는 H-05B 원본 대응과 저장 방식을 유지하고 [관계 이력](../demo/adapters/relations.ts)을 추가한다. [파일 리더](../demo/adapters/source.ts)의 ExcelJS 지연 로딩을 재사용한다.
+- [이관 규칙과 후속 인수](../todo/External_Members_Migration_Plan_v1.0.md)에서 성도·세대·조직 키를 확인한다. H-05D의 출석 회차·목양 담당자·교육 상태를 관계 자료에서 자동 추정하지 않는다.
+
+## H-05D · 2027-01-02
+
+[이력 포트](../src/history.ts)를 선택적으로 추가했다. [기존 화면](../src/components/ConfiguredWorkspace.tsx)에 통합한 [이력 패널](../src/components/HistoryPanel.tsx)은 허용된 유형만 선택하고 20행씩 조회한다. H-05B 파일 리더와 H-05C 관계 원장을 [합성 어댑터](../demo/adapters/history.ts)에서 재사용했다. 시연 계정과 합성 자료는 패키지 밖에 둔다. [후속 계약](../todo/README.md) 확정 전에는 운영 API 성공을 가정하지 않는다.

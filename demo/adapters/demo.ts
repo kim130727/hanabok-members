@@ -1,3 +1,4 @@
+import { reviewCsv } from "../../src/importBatch";
 // Memory-only demo. Never include this module in a product's published exports.
 // Base createMembersDemo() sourced from saenuree3@643c5c7 contracts/v1/demo.ts
 // SHA-256: 833826B41E1C9F467C6BE0BB95A54BE000402CF0CEFC8A8866205E21745EA31A
@@ -15,7 +16,6 @@ import type {
   CreatePastoralCareInput,
   HouseholdItem,
   ImportBatch,
-  ImportBatchRow,
   ListMembersParams,
   MemberDetail,
   MembershipEventType,
@@ -191,27 +191,6 @@ const VISIBILITY_LABELS: Record<string, string> = {
   MINISTRY_STAFF: "사역자 공유",
 };
 
-const HEADER_ALIASES: Record<string, string> = {
-  교적번호: "member_no",
-  번호: "member_no",
-  member_no: "member_no",
-  성명: "name",
-  이름: "name",
-  name: "name",
-  연락처: "phone",
-  전화번호: "phone",
-  휴대폰: "phone",
-  phone: "phone",
-  이메일: "email",
-  email: "email",
-  직분: "position",
-  position: "position",
-  상태: "status",
-  status: "status",
-  주소: "address",
-  address: "address",
-};
-
 const STATUS_ALIASES: Record<string, string> = {
   재적: "ACTIVE",
   ACTIVE: "ACTIVE",
@@ -221,6 +200,8 @@ const STATUS_ALIASES: Record<string, string> = {
   DORMANT: "DORMANT",
   이명: "TRANSFERRED",
   TRANSFERRED: "TRANSFERRED",
+  DECEASED: "DECEASED",
+  WITHDRAWN: "WITHDRAWN",
 };
 
 interface InternalMember extends MemberDetail {
@@ -231,35 +212,6 @@ interface InternalMember extends MemberDetail {
 
 interface InternalPastoralCare extends PastoralCareItem {
   assigned_staff_id: number;
-}
-
-interface InternalImportBatch extends ImportBatch {
-  rawRows: Array<{
-    row_number: number;
-    data: Record<string, string>;
-    duplicate_member_id: number | null;
-    errors: string[];
-    resolution: string;
-  }>;
-}
-
-function parseCsvLines(text: string): Record<string, string>[] {
-  const lines = text
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
-  const rawHeaders = lines[0].split(",").map((h) => h.trim());
-  const keys = rawHeaders.map((h) => HEADER_ALIASES[h] ?? HEADER_ALIASES[h.toLowerCase()] ?? h);
-  return lines.slice(1).map((line) => {
-    const cols = line.split(",").map((c) => c.trim());
-    const rec: Record<string, string> = {};
-    keys.forEach((k, idx) => {
-      if (k) rec[k] = cols[idx] ?? "";
-    });
-    return rec;
-  });
 }
 
 /**
@@ -537,7 +489,7 @@ export function createHanabokMembersDemoSuite() {
     },
   ];
 
-  const batches = new Map<number, InternalImportBatch>();
+  const batches = new Map<number, Awaited<ReturnType<typeof reviewCsv>>>();
 
   function getTargetMember(): InternalMember {
     const m = members.find((item) => item.id === 42);
@@ -646,6 +598,62 @@ export function createHanabokMembersDemoSuite() {
     const canPastoral = role === "PASTOR" || role === "MINISTER";
     const currentUserId = DEMO_PROFILES[role].host.user?.id ?? 0;
 
+    function insertMember(input: CreateMemberInput, memberNo?: string): MemberDetail {
+      if (!canManage) throw new MembersApiError("FORBIDDEN", "교적 등록 권한이 없습니다.", 403);
+      const name = (input.name || "").trim();
+      if (!name) throw new MembersApiError("VALIDATION", "성명은 필수입니다.", 400);
+      let id = nextMemberId++;
+      while (members.some(m => m.member_no === "M2026-" + String(id).padStart(4, "0"))) id = nextMemberId++;
+      const status = STATUS_ALIASES[input.status || "ACTIVE"] ?? "ACTIVE";
+      const today = new Date().toISOString().slice(0, 10);
+      const created: InternalMember = {
+        id,
+        member_no: memberNo || `M2026-${String(id).padStart(4, "0")}`,
+        user_id: null,
+        name,
+        phone: input.is_minor ? "" : (input.phone || "").trim(),
+        raw_phone: (input.phone || "").trim(),
+        email: input.is_minor ? "" : (input.email || "").trim(),
+        raw_email: (input.email || "").trim(),
+        position: (input.position || "성도").trim() || "성도",
+        status,
+        status_label: STATUS_LABELS[status] ?? status,
+        gender: input.gender || "U",
+        is_minor: Boolean(input.is_minor),
+        birth_date: input.birth_date || null,
+        address: (input.address || "").trim(),
+        registered_at: input.registered_at || today,
+        updated_at: new Date().toISOString(),
+        note: (input.note || "").trim(),
+        households: [],
+        groups: [],
+        departments: [],
+        histories: [
+          {
+            id: nextHistoryId++,
+            event_type: "REGISTERED",
+            event_type_label: "등록",
+            event_date: today,
+            note: "교적 신규 등록",
+          },
+        ],
+        educations: [],
+        newcomer_track:
+          status === "NEWCOMER"
+            ? {
+                member_id: id,
+                stage: "VISITED",
+                stage_label: "방문",
+                assigned_guide_id: null,
+                notes: "",
+                updated_at: new Date().toISOString(),
+              }
+            : null,
+      };
+      members.push(created);
+      return toPublicDetail(created);
+    }
+
     return {
       async listMembers(params: ListMembersParams = {}): Promise<MembersListResponse> {
         let list = canManage
@@ -712,59 +720,8 @@ export function createHanabokMembersDemoSuite() {
         return toPublicDetail(m);
       },
 
-      async createMember(input: CreateMemberInput): Promise<MemberDetail> {
-        if (!canManage) throw new MembersApiError("FORBIDDEN", "교적 등록 권한이 없습니다.", 403);
-        const name = (input.name || "").trim();
-        if (!name) throw new MembersApiError("VALIDATION", "성명은 필수입니다.", 400);
-        const id = nextMemberId++;
-        const status = STATUS_ALIASES[input.status || "ACTIVE"] ?? "ACTIVE";
-        const today = new Date().toISOString().slice(0, 10);
-        const created: InternalMember = {
-          id,
-          member_no: `M2026-${String(id).padStart(4, "0")}`,
-          user_id: null,
-          name,
-          phone: input.is_minor ? "" : (input.phone || "").trim(),
-          raw_phone: (input.phone || "").trim(),
-          email: input.is_minor ? "" : (input.email || "").trim(),
-          raw_email: (input.email || "").trim(),
-          position: (input.position || "성도").trim() || "성도",
-          status,
-          status_label: STATUS_LABELS[status] ?? status,
-          gender: input.gender || "U",
-          is_minor: Boolean(input.is_minor),
-          birth_date: input.birth_date || null,
-          address: (input.address || "").trim(),
-          registered_at: input.registered_at || today,
-          updated_at: new Date().toISOString(),
-          note: (input.note || "").trim(),
-          households: [],
-          groups: [],
-          departments: [],
-          histories: [
-            {
-              id: nextHistoryId++,
-              event_type: "REGISTERED",
-              event_type_label: "등록",
-              event_date: today,
-              note: "교적 신규 등록",
-            },
-          ],
-          educations: [],
-          newcomer_track:
-            status === "NEWCOMER"
-              ? {
-                  member_id: id,
-                  stage: "VISITED",
-                  stage_label: "방문",
-                  assigned_guide_id: null,
-                  notes: "",
-                  updated_at: new Date().toISOString(),
-                }
-              : null,
-        };
-        members.push(created);
-        return toPublicDetail(created);
+      async createMember(input: CreateMemberInput) {
+        return insertMember(input);
       },
 
       async updateMember(memberId: number, input: UpdateMemberInput): Promise<MemberDetail> {
@@ -831,114 +788,27 @@ export function createHanabokMembersDemoSuite() {
 
       async stageImport(file: File): Promise<ImportBatch> {
         if (!canImport) throw new MembersApiError("FORBIDDEN", "교적 가져오기 권한이 없습니다.", 403);
-        const lower = file.name.toLowerCase();
-        if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
-          throw new MembersApiError("VALIDATION", "CSV 또는 XLSX 파일만 가져올 수 있습니다.", 400);
-        }
-        const text = lower.endsWith(".csv") ? await file.text() : "";
-        const records = lower.endsWith(".csv")
-          ? parseCsvLines(text)
-          : [
-              // Simulated row for browser demo if an XLSX binary is selected without server parser
-              { member_no: "M2026-9001", name: "엑셀예시성도", phone: "010-0000-9001", position: "성도", status: "새가족" },
-            ];
-
-        let valid = 0;
-        let duplicate = 0;
-        let errCount = 0;
-        const rawRows: InternalImportBatch["rawRows"] = [];
-        const previewRows: ImportBatchRow[] = [];
-
-        records.forEach((rec, i) => {
-          const rowNum = i + 2;
-          const errors: string[] = [];
-          const name = (rec.name || "").trim();
-          const memberNo = (rec.member_no || "").trim();
-          const phone = (rec.phone || "").trim();
-          if (!name) errors.push("성명이 비어 있습니다.");
-
-          let dup: InternalMember | undefined;
-          if (memberNo) dup = members.find((m) => m.member_no === memberNo);
-          if (!dup && name && phone) dup = members.find((m) => m.name === name && m.raw_phone === phone);
-
-          let resolution = "CREATE";
-          if (errors.length > 0) {
-            errCount += 1;
-            resolution = "SKIP";
-          } else if (dup) {
-            duplicate += 1;
-            resolution = "PENDING";
-          } else {
-            valid += 1;
-            resolution = "CREATE";
-          }
-          rawRows.push({
-            row_number: rowNum,
-            data: rec,
-            duplicate_member_id: dup?.id ?? null,
-            errors,
-            resolution,
-          });
-          previewRows.push({
-            id: rowNum,
-            row_number: rowNum,
-            name,
-            member_no: memberNo,
-            duplicate_member_id: dup?.id ?? null,
-            errors,
-            resolution,
-          });
-        });
-
-        const id = nextBatchId++;
-        const batch: InternalImportBatch = {
-          id,
-          filename: file.name,
-          status: "STAGED",
-          summary: {
-            total_rows: records.length,
-            valid_rows: valid,
-            duplicate_rows: duplicate,
-            error_rows: errCount,
-          },
-          rows: previewRows,
-          rawRows,
-        };
-        batches.set(id, batch);
-        return {
-          id: batch.id,
-          filename: batch.filename,
-          status: batch.status,
-          summary: { ...batch.summary },
-          rows: previewRows,
-        };
+        const review = await reviewCsv(file, nextBatchId++, members);
+        batches.set(review.batch.id, review);
+        return structuredClone(review.batch);
       },
 
       async applyImport(batchId: number): Promise<{ created: number; skipped: number }> {
         if (!canImport) throw new MembersApiError("FORBIDDEN", "교적 가져오기 반영 권한이 없습니다.", 403);
-        const batch = batches.get(batchId);
-        if (!batch) throw new MembersApiError("NOT_FOUND", "가져오기 배치를 찾을 수 없습니다.", 404);
-        if (batch.status === "APPLIED") return { created: 0, skipped: 0 };
-
-        let created = 0;
-        let skipped = 0;
-        for (const row of batch.rawRows) {
-          if (row.errors.length > 0 || row.resolution !== "CREATE") {
-            skipped += 1;
-            continue;
-          }
-          await this.createMember({
-            name: row.data.name,
-            phone: row.data.phone,
-            email: row.data.email,
-            position: row.data.position || "성도",
-            status: row.data.status || "ACTIVE",
-            address: row.data.address,
-          });
-          created += 1;
+        const review = batches.get(batchId);
+        if (!review) throw new MembersApiError("NOT_FOUND", "미반영 배치를 찾을 수 없습니다.", 404);
+        batches.delete(batchId);
+        const rows = review.pending(members);
+        const reserved = new Set(rows.map(row => row.member_no));
+        for (const row of rows) {
+          while (reserved.has("M2026-" + String(nextMemberId).padStart(4, "0"))) nextMemberId++;
+          insertMember({
+            name: row.name, phone: row.phone, email: row.email,
+            position: row.position, status: row.status, address: row.address,
+          }, row.member_no);
         }
-        batch.status = "APPLIED";
-        return { created, skipped };
+        const created = rows.length;
+        return { created, skipped: review.batch.summary.total_rows - created };
       },
 
       async listAttendance(): Promise<AttendanceSessionItem[]> {
