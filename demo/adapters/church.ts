@@ -1,3 +1,11 @@
+import { localDate } from "../../src/relations";
+import {
+  membersAt,
+  relations,
+  scopeIndex,
+  hasRelation,
+  type Graph,
+} from "./relations";
 import { migration, type Person, type Ledger } from "./migration";
 import {
   features,
@@ -153,7 +161,7 @@ function validate(s: Settings, id: string) {
         ...(max.scope === "all" ? ["assigned"] : []),
       ].includes(g.scope) &&
         (g.scope !== "assigned" ||
-          ["G1", "G2", "D1", "D2"].includes(g.organization ?? "")) &&
+          /^(G[12]|D[12]|U[1-9][0-9]*)$/.test(g.organization ?? "")) &&
         g.allowed.every((k) => max.allowed.includes(k)) &&
         max.hidden.every((k) => g.hidden.includes(k)) &&
         g.hidden.every((k) => keys.includes(k)) &&
@@ -176,6 +184,7 @@ type Entry = {
 };
 type Version = Stamp & { config: Settings };
 type Database = Ledger & {
+  graph?: Graph;
   history: Version[];
   entries: Entry[];
   church: string;
@@ -296,7 +305,8 @@ export function createChurchDemo(
   function persist(id: string, db: Database, settings = true) {
     const before = stores.get(id)!;
     const raw = storage?.getItem(key(id));
-    if (storage) current((raw ? JSON.parse(raw).revision : 0) === before.revision);
+    if (storage)
+      current((raw ? JSON.parse(raw).revision : 0) === before.revision);
     const next = { ...db, revision: before.revision + 1 };
     storage?.setItem(key(id), JSON.stringify(next));
     stores.set(id, next);
@@ -385,18 +395,24 @@ export function createChurchDemo(
         check(p.grant[action] && q.feature === "directory");
       return p;
     }
-    const inScope = (p: Person, g: Grant) =>
+    const inScope = (p: Person, g: Grant, scoped = scopeIndex(database(), g)) =>
       g.scope === "all" ||
       (g.scope === "self" && p.id === 2) ||
       (g.scope === "assigned" &&
         !!g.organization &&
-        [p.values.group, p.values.department].includes(g.organization));
+        (scoped
+          ? scoped.has(p.id)
+          : [p.values.group, p.values.department].includes(g.organization)));
     function query(q: Query, action: "read" | "export") {
       const { grant, fields: rules } = authorize(q, action);
       const db = database(),
         rows: Row[] = [];
+      const scoped = scopeIndex(db, grant);
       for (const p of db.people) {
-        if (!inScope(p, grant) || (q.person !== undefined && p.id !== q.person))
+        if (
+          !inScope(p, grant, scoped) ||
+          (q.person !== undefined && p.id !== q.person)
+        )
           continue;
         if (q.feature === "directory") {
           const values: Data = {};
@@ -436,6 +452,50 @@ export function createChurchDemo(
           }
         }
       }
+      if (
+        db.graph?.nodes.length &&
+        !q.archive &&
+        ["group", "department", "family", "directory"].includes(q.feature)
+      ) {
+        const view = membersAt(
+          db,
+          { grant, fields: rules, admin: false },
+          { date: localDate() },
+          inScope,
+        );
+        const profiles = new Map(view.people.map((p) => [p.id, p]));
+        if (q.feature === "directory") {
+          for (const row of rows) {
+            const p = profiles.get(row.id);
+            if (p?.position) row.values.position = p.position;
+          }
+        } else {
+          for (const item of view.items) {
+            if (
+              !item.active ||
+              !item.member ||
+              (q.person !== undefined && q.person !== item.member)
+            )
+              continue;
+            const kind = item.home
+              ? "family"
+              : item.category === "목장"
+                ? "group"
+                : "department";
+            if (kind !== q.feature) continue;
+            const p = profiles.get(item.member);
+            if (!p) continue;
+            rows.push({
+              id: 1000000 + item.id,
+              revision: 1,
+              values: { name: p.name },
+              summary: [item.home ?? item.path, item.organization, item.role]
+                .filter(Boolean)
+                .join(" · "),
+            });
+          }
+        }
+      }
       if (q.id !== undefined) check(rows.some((r) => r.id === q.id));
       return rows.filter(
         (r) =>
@@ -447,6 +507,15 @@ export function createChurchDemo(
     }
     function update(next: Settings, restoredFrom?: number) {
       const before = manager();
+      for (const grant of Object.values(next.grants))
+        if (grant.scope === "assigned" && grant.organization?.startsWith("U")) {
+          check(
+            database().graph?.nodes.some(
+              (r) => r.kind === "org" && r.uid === grant.organization,
+            ),
+            "담당 조직 확인",
+          );
+        }
       current(before.version === next.version);
       validate(next, id);
       const version = before.version + 1;
@@ -538,9 +607,41 @@ export function createChurchDemo(
       return authorize(q, "create");
     }
     const port: ChurchPort & { close(): void } = {
-      migration: migration(
+      relations: relations(
         database,
         (db) => persist(id, db, false),
+        (q, write) => {
+          check(q.feature === "directory" && !q.archive && q.id === undefined);
+          const a = authorize(q);
+          check(
+            a.grant.scope !== "self" &&
+              a.grant.allowed.some((k) =>
+                ["family", "group", "department"].includes(k),
+              ),
+          );
+          const admin = role === "admin" && a.grant.scope === "all";
+          if (write) {
+            check(admin);
+            authorize(q, "edit");
+            authorize(q, "create");
+          }
+          return { ...a, admin };
+        },
+        inScope,
+        sessionKey,
+      ),
+      migration: migration(
+        database,
+        (db) => {
+          const retained = new Set(db.people.map((p) => p.id));
+          for (const p of database().people)
+            if (!retained.has(p.id))
+              check(
+                !hasRelation(db, p.id),
+                "후속 관계가 있어 교인 배치를 취소할 수 없습니다.",
+              );
+          persist(id, db, false);
+        },
         (q, edit) => {
           const p = importer(q);
           if (edit) authorize(q, "edit");

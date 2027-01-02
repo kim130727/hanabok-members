@@ -10,6 +10,31 @@ const server = await preview({
   preview: { host: "127.0.0.1", port: 4198, strictPort: true },
 });
 const origin = "http://127.0.0.1:4198";
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+async function enable(p) {
+  await button(p, "교회 설정").click();
+  for (const k of ["가정", "목장", "부서·조직"])
+    await p.getByLabel(k + " 상태", { exact: true }).selectOption("enabled");
+  await button(p, "변경 미리보기").click();
+  await button(p, "설정 저장").click();
+  await p.getByText("관계·소속 이력", { exact: true }).click();
+}
+async function uploadRelations(p, text, count) {
+  await p
+    .getByLabel("관계 파일", { exact: true })
+    .setInputFiles({
+      name: "links.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(text),
+    });
+  await button(p, "관계 사전 검사").click();
+  await button(p, "관계 반영 승인").click();
+  await p
+    .getByText("관계 " + count + "건 저장 완료", { exact: true })
+    .waitFor();
+}
+const homeHeader = "유형,기록ID,성도ID,세대ID,세대주ID,관계,시작일\n";
+
 let browser;
 try {
   browser = await chromium.launch({
@@ -218,6 +243,66 @@ try {
     await page.reload();
     await visible("4건");
     await fit();
+    await enable(page);
+    await uploadRelations(
+      page,
+      homeHeader +
+        "세대,h1,0001,H,0001,세대주,2024-01-01\n세대,h2,0002,H,0001,배우자,2024-01-01",
+      2,
+    );
+    await page.getByText(/세대주 시연갑 · 배우자/).waitFor();
+    await uploadRelations(
+      page,
+      "유형,기록ID,조직ID,명칭,분류,시작일\n조직,a,A,사랑,목장,2024-01-01\n조직,b,B,소망,목장,2024-01-01\n조직,c,C,찬양,사역팀,2024-01-01",
+      3,
+    );
+    await btn("직접 입력으로").click();
+    const assign = async (ref, org, role, from, previous = "") => {
+      for (const [label, value] of Object.entries({
+        기록ID: ref,
+        성도ID: "0001",
+        조직ID: org,
+        역할: role,
+        시작일: from,
+        이전기록ID: previous,
+      }))
+        await field("관계 " + label).fill(value);
+      await btn("관계 사전 검사").click();
+      await btn("관계 반영 승인").click();
+      await visible("관계 1건 저장 완료");
+    };
+    await assign("s1", "A", "목원", "2024-01-01");
+    await assign("s2", "C", "구성원", "2024-01-01");
+    await assign("s3", "B", "목원", "2025-01-01", "s1");
+    await btn("시연갑").click();
+    await page.getByText(/교적카드 · 시연갑/).waitFor();
+    await field("기준일").fill("2024-12-31");
+    const currentText = async () =>
+      page
+        .locator("article p")
+        .filter({ hasText: "기준일 소속" })
+        .allTextContents();
+    await page
+      .locator("article p")
+      .filter({ hasText: /기준일 소속.*사랑/ })
+      .waitFor();
+    assert.match((await currentText()).join(" "), /찬양/);
+    await field("기준일").fill("2025-01-01");
+    await page
+      .locator("article p")
+      .filter({ hasText: /기준일 소속.*소망/ })
+      .waitFor();
+    assert.doesNotMatch((await currentText()).join(" "), /사랑/);
+    await fit();
+    await page.reload();
+    await page.getByText("관계·소속 이력", { exact: true }).click();
+    await page
+      .locator("article p")
+      .filter({ hasText: /과거.*사랑/ })
+      .waitFor();
+    await page.getByText(/세대주 시연갑 · 배우자/).waitFor();
+    await fit();
+
     assert.deepEqual(errors, []);
     console.log("Chrome", width, "PASS");
     await context.close();
@@ -253,19 +338,30 @@ try {
         await p.goto(origin);
         if (initial) {
           await p.getByText("CSV · XLSX 이관", { exact: true }).click();
-          await p
-            .getByLabel("합성 파일")
-            .setInputFiles({
-              name: "cold.csv",
-              mimeType: "text/csv",
-              buffer: Buffer.from("성도ID,이름\n01,재접속"),
-            });
+          await p.getByLabel("합성 파일").setInputFiles({
+            name: "cold.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from("성도ID,이름\n01,재접속"),
+          });
           await p.getByText(/반영 가능 1건/).waitFor();
           await p.getByRole("button", { name: "신규만 전체 선택" }).click();
           await p.getByRole("button", { name: "선택 1건 반영 승인" }).click();
         }
         await p.getByText("3건", { exact: true }).waitFor();
         await p.getByRole("button", { name: "재접속", exact: true }).waitFor();
+        if (initial) {
+          await enable(p);
+          await uploadRelations(
+            p,
+            homeHeader + "세대,h,01,H,01,세대주,2024-01-01",
+            1,
+          );
+        } else {
+          await p.getByText("관계·소속 이력", { exact: true }).click();
+        }
+        await p.getByText(/세대주 재접속 · 세대주/).waitFor();
+        assert.equal(await p.locator("article p").count(), 1);
+
         if (!initial) {
           await p.getByText("CSV · XLSX 이관", { exact: true }).click();
           await p.getByRole("button", { name: "행 대응표" }).click();

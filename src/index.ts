@@ -77,3 +77,5 @@ export type {
 
 export * from "./configuration";
 export * from "./migration";
+export {relationKinds,columns,localDate} from "./relations";
+export type {RelationPort, Input as RelationInput, Kind as RelationKind, Review as RelationReview, Filter as RelationFilter, Snapshot as RelationSnapshot, SourceOptions as RelationSourceOptions, Detail as RelationDetail} from "./relations";

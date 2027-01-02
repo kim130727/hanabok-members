@@ -1,3 +1,4 @@
+import { RelationsPanel } from "./RelationsPanel";
 import { MigrationPanel } from "./MigrationPanel";
 import { useEffect, useState, useRef } from "react";
 import { Settings2, Users, Archive } from "lucide-react";
@@ -359,15 +360,14 @@ function Manager({
             ))}
         </select>
         {g.scope === "assigned" && (
-          <select
-            aria-label="담당 조직"
-            value={g.organization}
-            onChange={(e) => grant({ organization: e.target.value })}
-          >
-            {["G1", "G2", "D1", "D2"].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
+          <>
+            <input
+              aria-label="담당 조직"
+              placeholder="G1, D1 또는 조직 ID"
+              value={g.organization ?? ""}
+              onChange={(e) => grant({ organization: e.target.value })}
+            />
+          </>
         )}
         {(["create", "edit", "export"] as const).map((k, i) => (
           <label key={k}>
@@ -698,6 +698,20 @@ function Records({
           )}
         </div>
       </div>
+      {directory &&
+        port.relations &&
+        a.grant.allowed.some((k) =>
+          ["family", "group", "department"].includes(k),
+        ) && (
+          <RelationsPanel
+            api={port.relations}
+            revision={counter}
+            a={a}
+            q={q}
+            person={selected?.id}
+            refresh={reset}
+          />
+        )}
       {directory && g.create && a.management && port.migration && (
         <MigrationPanel api={port.migration} q={q} refresh={reset} />
       )}

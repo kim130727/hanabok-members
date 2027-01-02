@@ -103,3 +103,9 @@
 - [선택형 이관 포트](../src/migration.ts)와 [명부 이관 화면](../src/components/MigrationPanel.tsx)을 추가했다. 기존 CSV 포트의 호출 형식은 유지한다.
 - [합성 파일 리더](../demo/adapters/source.ts)와 [배치 처리](../demo/adapters/migration.ts)는 시연 전용이다. ExcelJS는 개발 의존성으로 분리했다.
 - [읽기 전용 점검 도구](../scripts/external_members_check.py)는 main dd6725a의 원문을 사용한다. Python용 openpyxl 3.1 계열 패키지 디렉터리를 H05B_PY에 지정하여 npm test를 실행하면 외부 대조가 포함된다. 미지정 시 해당 1건은 건너뛴다.
+
+## H-05C · 2027-01-02
+
+- [선택형 관계 포트](../src/relations.ts)와 [교적카드·기준일 조회](../src/components/RelationsPanel.tsx)를 구성했다. 기존 포트에서 관계 기능을 제공하지 않으면 새 화면을 열지 않는다.
+- [교회별 합성 어댑터](../demo/adapters/church.ts)는 H-05B 원본 대응과 저장 방식을 유지하고 [관계 이력](../demo/adapters/relations.ts)을 추가한다. [파일 리더](../demo/adapters/source.ts)의 ExcelJS 지연 로딩을 재사용한다.
+- [이관 규칙과 후속 인수](../todo/External_Members_Migration_Plan_v1.0.md)에서 성도·세대·조직 키를 확인한다. H-05D의 출석 회차·목양 담당자·교육 상태를 관계 자료에서 자동 추정하지 않는다.
