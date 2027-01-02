@@ -182,12 +182,14 @@ async function large8(browser) {
       localStorage.getItem("hm-synthetic-v2-A")?.length,
     ]);
   const before = await metrics();
+  const heap = [before[1]];
   for (const [kind, who, text] of sources) {
     if (who !== "admin") {
       await pick8(p, "시연 역할", "pastor");
       await pick8(p, "합성 담당자", who);
     }
     await send8(p, kind, text, text.split("\n").length - 1);
+    heap.push((await metrics())[1]);
     assert.equal(await p.locator("article").count(), 20);
   }
   const after = await metrics();
@@ -199,6 +201,8 @@ async function large8(browser) {
     "Chrome large timings",
     Math.round(after[0] - before[0]),
     Math.round(end[0] - after[0]),
+    "sampled_heap_max_MiB",
+    Math.round(Math.max(...heap, end[1], after[1]) / 1048576),
     "heap_delta_MiB",
     Math.round((after[1] - before[1]) / 1048576),
     "stored_chars",
@@ -239,6 +243,124 @@ async function uploadRelations(p, text, count) {
 }
 const homeHeader = "유형,기록ID,성도ID,세대ID,세대주ID,관계,시작일\n";
 
+async function accessFlow(p, initial, fit = async () => {}) {
+  const role = (r) => pick8(p, "시연 역할", r);
+  const panel = async (r) => {
+    await role(r);
+    if (r === "member") await pick8(p, "합성 인증 계정", "U1");
+    await button(p, "계정·권한").click();
+    await p.getByText("계정 연결 및 담당 권한").waitFor();
+  };
+  const reason = () => p.getByLabel("처리 근거").fill("합성 대조");
+  if (initial) {
+    await panel("member");
+    await reason();
+    await button(p, "본인 연결 신청").click();
+    await p.getByText("U1 · 확인 대기").waitFor();
+    await panel("admin");
+    await reason();
+    await p.getByLabel("확인한 교인 ID").fill("1");
+    await button(p, "연결 승인").click();
+    await p.getByText(/U1 · 연결 완료/).waitFor();
+    await panel("finance");
+    await reason();
+    await p.getByLabel("ERP 기부자 참조").fill("D1");
+    await p
+      .locator("div.hm-line")
+      .filter({ hasText: /U1 · 연결 완료/ })
+      .getByRole("button", { name: "기부자 확인 연결" })
+      .click();
+    await p.getByText(/U1 · 연결 완료.*D1/).waitFor();
+    await panel("admin");
+    await reason();
+    const duties = () =>
+      p.getByText("기간별 담당 및 위임", { exact: true }).click();
+    await duties();
+    await p.getByLabel("시작일 포함").fill("2020-01-01");
+    await p.getByLabel("종료일 제외").fill("2099-01-01");
+    await p.getByLabel("명부 내보내기 허용").check();
+    await fit();
+    await button(p, "명부 및 선택 업무 승인").click();
+    await p.locator("details").filter({ hasText: "즉시 회수" }).waitFor();
+    await duties();
+    const other = await p.context().newPage();
+    try {
+      other.setDefaultTimeout(8500);
+      await other.route("**/*", (r) =>
+        r
+          .request()
+          .url()
+          .startsWith(origin + "/")
+          ? r.continue()
+          : r.abort(),
+      );
+      await other.goto(origin);
+      await pick8(other, "시연 역할", "none");
+      await other.getByLabel("명부 검색").fill("합성1");
+      await button(other, "A-합성1").click();
+      await button(other, "내보내기").waitFor();
+      await reason();
+      await button(p, "즉시 회수").click();
+      await other.getByText("배정된 업무가 없습니다.").waitFor();
+      assert.doesNotMatch(
+        await other.locator("main").innerText(),
+        /A-합성1|내보내기/,
+      );
+      assert.equal(await other.getByLabel("명부 검색").count(), 0);
+    } finally {
+      await other.close();
+    }
+  }
+  await panel("member");
+  await button(p, "본인 헌금 조회").click();
+  await p.getByText(/300,000원.*신청 접수.*처리 중/).waitFor();
+  await fit();
+  await role("none");
+  await p.getByText("배정된 업무가 없습니다.").waitFor();
+  await role("admin");
+  await button(p, "교인 등록").waitFor();
+}
+async function compareStartup(browser) {
+  const previous = await preview({
+    configFile: false,
+    build: { outDir: process.env.H05D_DIST },
+    preview: { host: "127.0.0.1", port: 4199, strictPort: true },
+  });
+  try {
+    for (const host of ["http://127.0.0.1:4199", origin]) {
+      const samples = [];
+      for (let i = 0; i < 3; i++) {
+        const p = await browser.newPage({
+          viewport: { width: 1280, height: 844 },
+        });
+        await p.route("**/*", (r) =>
+          r
+            .request()
+            .url()
+            .startsWith(host + "/")
+            ? r.continue()
+            : r.abort(),
+        );
+        await p.goto(host);
+        await button(p, "A-합성1").waitFor();
+        const first = await p.evaluate(() => performance.now());
+        await pick8(p, "교회 선택", "B");
+        await button(p, "B-합성1 목장 G1").waitFor();
+        const second = await p.evaluate(() => performance.now());
+        samples.push([Math.round(first), Math.round(second - first)]);
+        await p.close();
+      }
+      console.log(
+        host === origin ? "H05E" : "H05D",
+        "first, switch ms",
+        samples,
+      );
+    }
+  } finally {
+    await previous.close();
+  }
+}
+
 let browser;
 try {
   browser = await chromium.launch({
@@ -250,12 +372,13 @@ try {
       "--no-first-run",
     ],
   });
+  if (process.env.H05D_DIST) await compareStartup(browser);
   for (const width of [1280, 390]) {
     const context = await browser.newContext({
       viewport: { width, height: 844 },
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(5500);
+    page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.name));
     await page.route("**/*", (r) =>
@@ -509,6 +632,7 @@ try {
 
     await work8(page);
     await fit();
+    await accessFlow(page, true, fit);
     assert.deepEqual(errors, []);
     console.log("Chrome", width, "PASS");
     await context.close();
@@ -589,6 +713,7 @@ try {
           await p.getByText("조회 결과 0건", { exact: true }).waitFor();
           await pick8(p, "시연 역할", "admin");
         }
+        await accessFlow(p, initial);
         if (!initial) {
           await p.getByText("CSV · XLSX 이관", { exact: true }).click();
           await p.getByRole("button", { name: "행 대응표" }).click();

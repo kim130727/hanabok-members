@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+const IdentityPanel = lazy(() => import("./IdentityPanel"));
 import { HistoryPanel } from "./HistoryPanel";
 import { RelationsPanel } from "./RelationsPanel";
 import { MigrationPanel } from "./MigrationPanel";
@@ -71,7 +73,11 @@ export function ConfiguredWorkspace({ port }: { port: ChurchPort }) {
     const unsubscribe = port.subscribe(() => {
       if (live) {
         if (tab === "settings") mark(true);
-        else retry((x) => x + 1);
+        else {
+          set(undefined);
+          focus(undefined);
+          retry((x) => x + 1);
+        }
       }
     });
     port
@@ -114,7 +120,11 @@ export function ConfiguredWorkspace({ port }: { port: ChurchPort }) {
     ...(a.management ? ["settings"] : []),
   ];
   const active =
-    links.includes(tab) || a.cards.includes(tab as Feature) ? tab : links[0];
+    (tab === "identity" && port.identity) ||
+    links.includes(tab) ||
+    a.cards.includes(tab as Feature)
+      ? tab
+      : links[0];
   const archive = active?.startsWith("archive:");
   const feature = active?.replace("archive:", "") as Feature;
   const done = () => {
@@ -145,8 +155,24 @@ export function ConfiguredWorkspace({ port }: { port: ChurchPort }) {
             )}
           </button>
         ))}
+        {port.identity && (
+          <button
+            aria-pressed={active === "identity"}
+            onClick={() => select("identity")}
+          >
+            계정·권한
+          </button>
+        )}
       </nav>
-      {!active ? (
+      {active === "identity" && port.identity ? (
+        <Suspense fallback={<p>조회 중…</p>}>
+          <IdentityPanel
+            key={port.sessionKey + a.version}
+            api={port.identity}
+            a={a}
+          />
+        </Suspense>
+      ) : !active ? (
         <p>배정된 업무가 없습니다.</p>
       ) : active === "settings" && a.management ? (
         <Manager
@@ -491,6 +517,7 @@ function Records({
     [batch, review] = useState<ImportBatch>();
   const [message, report] = useState(""),
     [busy, lock] = useState(false);
+  const [extra, setExtra] = useState<Record<string, string>>({});
   const [limit, more] = useState(50);
   const live = useRef(false);
   const directory = feature === "directory",
@@ -628,9 +655,11 @@ function Records({
                     { ...q, id: selected?.id },
                     draft,
                     selected?.revision,
+                    extra,
                   );
                   if (!id) throw Error();
                   reset();
+                  setExtra({});
                   report("저장했습니다.");
                 });
               }}
@@ -664,10 +693,45 @@ function Records({
                   </label>
                 ))}
               <div className="hm-line">
+                {!selected &&
+                  a.requiredExtras?.map((f) => (
+                    <label key={f.key}>
+                      {f.title} *
+                      {f.type === "choice" ? (
+                        <select
+                          required
+                          value={extra[f.key] ?? ""}
+                          onChange={(e) =>
+                            setExtra({ ...extra, [f.key]: e.target.value })
+                          }
+                        >
+                          <option value="">선택</option>
+                          {f.options.map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={f.type}
+                          required
+                          value={extra[f.key] ?? ""}
+                          onChange={(e) =>
+                            setExtra({ ...extra, [f.key]: e.target.value })
+                          }
+                        />
+                      )}
+                    </label>
+                  ))}
                 <button className="hm-btn-primary" type="submit">
                   명부 저장
                 </button>
-                <button type="button" onClick={() => edit(undefined)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExtra({});
+                    edit(undefined);
+                  }}
+                >
                   취소
                 </button>
               </div>

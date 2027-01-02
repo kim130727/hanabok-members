@@ -17,8 +17,8 @@ const DEMO_FONTS: ReadonlyArray<{ id: DemoFont; label: string }> = [
 import { createChurchDemo } from "./adapters/church";
 import { roles, type Role } from "../src";
 
-function loginForDemo(host: ReturnType<typeof createChurchDemo>, church: string, role: Role, pastor: "P1" | "P2" = "P1") {
-  const port = host.login(church, role, undefined, pastor);
+function loginForDemo(host: ReturnType<typeof createChurchDemo>, church: string, role: Role, pastor: "P1" | "P2" = "P1", fixture = "U0") {
+  const port = host.login(church, role, undefined, pastor, fixture);
   if (new URLSearchParams(location.search).has("audit")) {
     const list = port.list;
     port.list = (query) => {
@@ -38,6 +38,7 @@ function DemoApp() {
     return demo;
   });
   const [current, change] = useState(() => loginForDemo(host, "A", "admin"));
+  const [fixture, setFixture]=useState("U0");
   const [role, choose] = useState<Role>("admin");
   const [pastor, assign] = useState<"P1" | "P2">("P1");
   useEffect(() => {
@@ -47,11 +48,13 @@ function DemoApp() {
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [host]);
-  function login(church: string, next: Role, staff = pastor) {
+  function login(church: string, next: Role, staff = pastor, account = fixture) {
+    if (next !== role) account = next === "none" ? "N1" : "U0";
+    setFixture(account);
     assign(staff);
     current.close();
     choose(next);
-    change(loginForDemo(host, church, next, staff));
+    change(loginForDemo(host, church, next, staff, account));
   }
   if (legacy) return <><button onClick={() => showLegacy(false)}>설정 시연으로</button><LegacyApp /></>;
   return (
@@ -64,6 +67,8 @@ function DemoApp() {
         <select aria-label="시연 역할" value={role} onChange={e => login(current.churchId, e.target.value as Role)}>
           {Object.entries(roles).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
+        {role === "none" && <select aria-label="합성 수임자" value={fixture} onChange={e=>login(current.churchId,role,pastor,e.target.value)}><option>N1</option><option>N2</option></select>}
+        {role === "member" && <select aria-label="합성 인증 계정" value={fixture} onChange={e=>login(current.churchId,role,pastor,e.target.value)}><option value="U0">U0 · 기연결</option><option>U1</option><option>U2</option><option value="unverified">미인증</option></select>}
         {role === "pastor" && <select aria-label="합성 담당자" value={pastor} onChange={e => login(current.churchId, role, e.target.value as "P1" | "P2")}>
           <option>P1</option><option>P2</option>
         </select>}

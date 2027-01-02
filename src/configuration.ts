@@ -24,6 +24,8 @@ export const roles = {
   pastor: "교역자",
   clerk: "교적 담당자",
   leader: "부서·목장 담당자",
+  education: "교육·양육 담당자",
+  finance: "재정 담당자",
   member: "일반 교인",
   none: "미배정 사용자",
 } as const;
@@ -84,6 +86,7 @@ export interface Access {
   archives: Feature[];
   fields: Record<Field, Rule>;
   grant: Grant;
+  requiredExtras?: import("./identity").Extra[];
   management?: {
     config: Settings;
     limits: Record<Role, Grant>;
@@ -100,6 +103,7 @@ export interface Query {
   id?: number;
 }
 export interface ChurchPort {
+  identity?: import("./identity").IdentityPort;
   history?: import("./history").HistoryPort;
   relations?: import("./relations").RelationPort;
   migration?: import("./migration").MigrationPort;
@@ -109,10 +113,13 @@ export interface ChurchPort {
   load(): Promise<Access>;
   list(q: Query): Promise<Row[]>;
   exportRows(q: Query): Promise<Row[]>;
-  write(q: Query, values: Data, revision?: number): Promise<number>;
-  preview(
-    next: Settings,
-  ): Promise<{
+  write(
+    q: Query,
+    values: Data,
+    revision?: number,
+    extra?: Record<string, string>,
+  ): Promise<number>;
+  preview(next: Settings): Promise<{
     missing: Partial<Record<Field, number>>;
     affected: Partial<Record<Feature, number>>;
   }>;

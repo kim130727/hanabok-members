@@ -88,6 +88,7 @@ const attendance: Record<AttendanceStatus, string> = {
 const education = {
   REGISTERED: "등록",
   IN_PROGRESS: "진행",
+  CANCELLED: "취소",
   DONE: "완료",
   COMPLETED: "수료",
 };
@@ -170,7 +171,7 @@ const keyOf = (kind: HistoryType, r: Row) =>
   );
 function validStaff(kind: HistoryType, who: string, scope?: string) {
   return (
-    staff.includes(who) &&
+    (staff.includes(who) || (kind === "education" && who === "education")) &&
     (!(kind === "counsel" || scope === "PASTOR_ONLY") || who.startsWith("P"))
   );
 }
@@ -257,7 +258,10 @@ function permissions(
     grant.edit &&
     (care(kind)
       ? role === "pastor"
-      : role === "admin" || role === "clerk" || role === "pastor");
+      : role === "admin" ||
+        role === "clerk" ||
+        role === "pastor" ||
+        (role === "education" && kind === "education"));
   const visible = (r: Row) =>
     members.has(r.person) &&
     !r.sealed &&
@@ -268,7 +272,11 @@ function permissions(
           (kind === "visit" &&
             role === "leader" &&
             r.visibility !== "PASTOR_ONLY"))));
-  const canImport = canWrite && (care(kind) ? role === "pastor" : grant.create);
+  const canImport =
+    canWrite &&
+    (care(kind)
+      ? role === "pastor"
+      : grant.create || (role === "education" && kind === "education"));
   return { visible, members, canWrite, canImport };
 }
 function matches(r: Row, f: HistoryFilter) {
@@ -310,6 +318,12 @@ function query(
     units: {},
     rate: { present: 0, recorded: 0 },
     batches: [],
+    compareAllowed:
+      kind === "attendance" &&
+      !q.archive &&
+      q.person === undefined &&
+      grant.scope === "all" &&
+      ["admin", "clerk"].includes(role),
     canWrite: !q.archive && canWrite,
     canImport: !q.archive && canImport,
   };
@@ -376,15 +390,13 @@ function query(
   );
   const start = Math.max(0, Math.floor(f.page ?? 0)) * 20;
   page.total = data.length;
-  page.rows = data
-    .slice(start, start + 20)
-    .map(({ batch, r, index }) => ({
-      ...r,
-      id: batch.id + "/" + index,
-      batch: batch.id,
-      system: batch.system,
-      changes: r.changes ?? [],
-    }));
+  page.rows = data.slice(start, start + 20).map(({ batch, r, index }) => ({
+    ...r,
+    id: batch.id + "/" + index,
+    batch: batch.id,
+    system: batch.system,
+    changes: r.changes ?? [],
+  }));
   return structuredClone(page);
 }
 export function historyPort<T extends DB>(
@@ -412,6 +424,82 @@ export function historyPort<T extends DB>(
   }
   return {
     subscribe,
+    async compare(q, slots) {
+      check(
+        q.feature === "attendance" &&
+          !q.archive &&
+          q.person === undefined &&
+          gate(q).scope === "all" &&
+          ["admin", "clerk"].includes(role),
+      );
+      check(Array.isArray(slots) && slots.length > 0 && slots.length <= 1000);
+      const db = read(),
+        links = historicalLinks(db);
+      const marks = new Map<string, string>(),
+        seen = new Set<string>();
+      for (const batch of current(db)) {
+        if (batch.kind !== "attendance") continue;
+        for (const r of batch.rows) {
+          marks.set(
+            JSON.stringify([r.date, r.meeting, r.session, r.person]),
+            r.status!,
+          );
+        }
+      }
+      const totals = {
+        held: 0,
+        cancelled: 0,
+        eligible: 0,
+        PRESENT: 0,
+        LATE: 0,
+        ABSENT: 0,
+        EXCUSED: 0,
+        missing: 0,
+      };
+      for (const slot of slots) {
+        const { system, date, org, meeting, session, cancelled } = slot;
+        check(
+          day(date) &&
+            [system, org, meeting, session].every(
+              (x) => typeof x === "string" && x.trim(),
+            ) &&
+            typeof cancelled === "boolean",
+          "회차 입력 확인",
+        );
+        const key = JSON.stringify([system, org, date, meeting, session]);
+        check(!seen.has(key), "중복 회차");
+        seen.add(key);
+        if (cancelled) {
+          totals.cancelled++;
+          continue;
+        }
+        totals.held++;
+        const roster = links.roster(system, org, date);
+        for (const person of roster) {
+          const mark = JSON.stringify([date, meeting, session, person]);
+          check(!seen.has(mark), "중복 대상자");
+          seen.add(mark);
+          totals.eligible++;
+          const value = marks.get(mark);
+          if (
+            value === "PRESENT" ||
+            value === "ABSENT" ||
+            value === "EXCUSED" ||
+            value === "LATE"
+          )
+            totals[value]++;
+          else totals.missing++;
+        }
+      }
+      const { eligible, PRESENT, LATE, EXCUSED, missing } = totals;
+      const ratio = (n: number, d: number) => (d ? n / d : null);
+      return {
+        ...totals,
+        recordedRate: ratio(PRESENT, eligible - missing),
+        heldRate: ratio(PRESENT + LATE, eligible),
+        adjustedRate: ratio(PRESENT + LATE, eligible - EXCUSED),
+      };
+    },
     async list(q, f) {
       q = { ...q };
       f = { ...f };
@@ -517,6 +605,8 @@ export function historyPort<T extends DB>(
       for (const { line, input } of rows) {
         try {
           const row = parse(input, db, kind, system, links);
+          if (role === "education")
+            check(row.staff === actor && row.status === "REGISTERED");
           check(
             a.members.has(row.person) && (!care(kind) || row.staff === actor),
           );
@@ -567,6 +657,8 @@ export function historyPort<T extends DB>(
           s.revision === db.revision,
         "409 이력 재검사 필요",
       );
+      const eligible = writing(q).members;
+      check(s.batch.rows.every((r) => eligible.has(r.person)));
       save({ ...db, journal: [...(db.journal ?? []), s.batch] });
       stage = undefined;
       return {

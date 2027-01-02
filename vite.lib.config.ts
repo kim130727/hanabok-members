@@ -17,6 +17,8 @@ export default defineConfig({
     rollupOptions: {
       external: ["react", "react-dom", "react/jsx-runtime", "lucide-react"],
       output: {
+        // Preserve tsc declarations without accumulating stale lazy chunks on rebuild.
+        chunkFileNames: "[name].js",
         assetFileNames: (assetInfo) => {
           if (assetInfo.names?.some((name) => name.endsWith(".css"))) {
             return "members.css";

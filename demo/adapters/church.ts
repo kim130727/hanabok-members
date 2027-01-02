@@ -1,4 +1,13 @@
 import {
+  supports,
+  initial,
+  provider,
+  effective,
+  identityPort,
+  type IdentityData,
+} from "./identity";
+import { syntheticERP, type Bridge } from "./erpSelf";
+import {
   historyPort,
   packJournal,
   unpackJournal,
@@ -81,6 +90,23 @@ const limits: Record<Role, Grant> = {
     edit: false,
     export: false,
     hidden: ["phone", "email", "member_no"],
+  },
+  education: {
+    scope: "assigned",
+    organization: "G1",
+    allowed: ["directory", "education", "group", "department"],
+    create: false,
+    edit: true,
+    export: false,
+    hidden: ["member_no", "phone", "email", "position"],
+  },
+  finance: {
+    scope: "all",
+    allowed: [],
+    create: false,
+    edit: false,
+    export: false,
+    hidden: keys.filter((k) => k !== "name"),
   },
   member: {
     scope: "self",
@@ -191,6 +217,7 @@ type Entry = {
 };
 type Version = Stamp & { config: Settings };
 type Database = Ledger & {
+  identity: IdentityData;
   graph?: Graph;
   journal?: Journal;
   history: Version[];
@@ -230,6 +257,7 @@ function seed(id: string, history: Version[]): Database {
       })),
     );
   return {
+    identity: initial(),
     church: id,
     history,
     people,
@@ -240,8 +268,7 @@ function seed(id: string, history: Version[]): Database {
     maps: {},
   };
 }
-function policy(s: Settings, role: Role) {
-  const grant = clone(s.grants[role]);
+function policy(s: Settings, role: Role, grant: Grant) {
   const visible = (k: Feature) =>
     !(
       (k === "group" || k === "department") &&
@@ -281,7 +308,10 @@ function policy(s: Settings, role: Role) {
 // Synthetic host only. Church and principal are bound at login, never selected by request data.
 export function createChurchDemo(
   storage?: Pick<Storage, "getItem" | "setItem">,
+  today: () => string = localDate,
+  bridge: Bridge = syntheticERP,
 ) {
+  const snapshots = new Map<string, string | null | undefined>();
   const stores = new Map<string, Database>(),
     started = new Set<string>(),
     listeners = new Map<string, Set<() => void>>();
@@ -301,6 +331,7 @@ export function createChurchDemo(
   }
   function loadSynthetic(id: string) {
     const saved = storage?.getItem(key(id));
+    snapshots.set(id, saved);
     const db: Database = saved
       ? JSON.parse(saved)
       : seed(id, [
@@ -316,7 +347,12 @@ export function createChurchDemo(
         db.journal as unknown as ReturnType<typeof packJournal>,
       );
     check(db.church === id && db.history.length);
-    db.history.forEach((v) => validate(v.config, id));
+    db.identity ??= initial();
+    db.history.forEach((v) => {
+      for (const k of ["education", "finance"] as const)
+        v.config.grants[k] ??= clone(limits[k]);
+      validate(v.config, id);
+    });
     return db;
   }
   // Refresh only this church. Keep the local principal, and discard stale detail views.
@@ -345,7 +381,16 @@ export function createChurchDemo(
               : true,
           );
         }) ?? [];
-      for (const actor of ["admin", "clerk", "P1", "P2", "L1"]) {
+      for (const actor of [
+        "admin",
+        "clerk",
+        "P1",
+        "P2",
+        "L1",
+        "education",
+        "N1",
+        "N2",
+      ]) {
         const handlers = changes.get(id + ":" + actor);
         if (
           handlers?.size &&
@@ -369,6 +414,7 @@ export function createChurchDemo(
         db.journal ? { ...next, journal: packJournal(db.journal) } : next,
       ),
     );
+    snapshots.set(id, storage?.getItem(key(id)));
     stores.set(id, next);
     if (settings) notify(id);
   }
@@ -399,11 +445,20 @@ export function createChurchDemo(
     role: Role,
     delay: () => Promise<void> = async () => {},
     pastorId: "P1" | "P2" = "P1",
+    fixture = role === "none" ? "N1" : "U0",
   ) {
     check(stores.has(id) && roleKeys.includes(role));
     check(pastorId === "P1" || pastorId === "P2");
+    if (role === "none") check(fixture === "N1" || fixture === "N2");
+    const user = provider(role, fixture);
     const actor =
-      role === "pastor" ? pastorId : role === "leader" ? "L1" : role;
+      role === "pastor"
+        ? pastorId
+        : role === "leader"
+          ? "L1"
+          : role === "none"
+            ? fixture
+            : role;
     const historyListeners = () => changes.get(id + ":" + actor);
     const invalidate = (actors: string[]) =>
       actors.forEach((who) =>
@@ -418,9 +473,17 @@ export function createChurchDemo(
     >();
     const database = () => {
       check(active);
+      if (storage && storage.getItem(key(id)) !== snapshots.get(id))
+        sync(key(id));
       return stores.get(id)!;
     };
     const config = () => database().history.at(-1)!.config;
+    const rights = () =>
+      policy(
+        config(),
+        role,
+        effective(config(), database().identity, role, actor, user, today()),
+      );
     const manager = () => {
       check(role === "admin");
       return config();
@@ -434,7 +497,16 @@ export function createChurchDemo(
         term,
         leader,
         categories,
-        ...policy(config(), role),
+        ...rights(),
+        requiredExtras: database().identity.fields.filter(
+          (f) =>
+            f.mode === "required" &&
+            f.writers.includes(role) &&
+            rights().grant.create,
+        ),
+        ...(role === "education"
+          ? { grant: { ...rights().grant, edit: false } }
+          : {}),
         ...(role === "admin"
           ? {
               management: {
@@ -454,19 +526,27 @@ export function createChurchDemo(
     ) {
       check(q.churchId === id);
       current(q.version === config().version);
-      const p = policy(config(), role);
+      const p = rights();
       check(
         q.archive
           ? action === "read" && p.archives.includes(q.feature)
           : p.grant.allowed.includes(q.feature),
       );
       if (action !== "read")
-        check(p.grant[action] && q.feature === "directory");
+        check(
+          p.grant[action] && q.feature === "directory" && role !== "education",
+        );
       return p;
     }
     const inScope = (p: Person, g: Grant, scoped = scopeIndex(database(), g)) =>
       g.scope === "all" ||
-      (g.scope === "self" && p.id === 2) ||
+      (g.scope === "self" &&
+        database().identity.links.some(
+          (l) =>
+            l.account === user.account &&
+            l.state === "linked" &&
+            l.member === p.id,
+        )) ||
       (g.scope === "assigned" &&
         !!g.organization &&
         (scoped
@@ -673,9 +753,44 @@ export function createChurchDemo(
       }));
     function importer(q: Query) {
       check(role === "admin" && q.id === undefined);
+      check(
+        !database().identity.fields.some((f) => f.mode === "required"),
+        "필수 추가 필드 매핑 재검사 필요",
+      );
       return authorize(q, "create");
     }
     const port: ChurchPort & { close(): void } = {
+      identity: identityPort({
+        read: () => database().identity,
+        settings: config,
+        authorize: () => rights().grant,
+        scope: (g) => {
+          const db = database(),
+            index = scopeIndex(db, g);
+          return db.people.filter((p) => inScope(p, g, index));
+        },
+        role,
+        actor,
+        user,
+        delay,
+        bridge,
+        organization: (code) =>
+          /^[GD][12]$/.test(code) ||
+          !!database().graph?.nodes.some(
+            (r) => r.kind === "org" && r.uid === code,
+          ),
+        commit: (identity) => {
+          const db = database(),
+            version = config().version + 1;
+          const change = {
+            at: new Date().toISOString(),
+            by: sessionKey,
+            version,
+            config: { ...config(), version },
+          };
+          persist(id, { ...db, identity, history: [...db.history, change] });
+        },
+      }),
       history: historyPort(
         database,
         (db) => persist(id, db, false),
@@ -698,7 +813,16 @@ export function createChurchDemo(
         (db) => {
           protectLinks(db);
           persist(id, db, false);
-          invalidate(["P1", "P2", "L1", "clerk", "admin"]);
+          invalidate([
+            "P1",
+            "P2",
+            "L1",
+            "clerk",
+            "admin",
+            "education",
+            "N1",
+            "N2",
+          ]);
         },
         (q, write) => {
           check(q.feature === "directory" && !q.archive && q.id === undefined);
@@ -728,7 +852,9 @@ export function createChurchDemo(
           for (const p of database().people)
             if (!retained.has(p.id))
               check(
-                !hasRelation(db, p.id),
+                !hasRelation(db, p.id) &&
+                  !db.identity.links.some((l) => l.member === p.id) &&
+                  !db.identity.values.some((v) => v.member === p.id),
                 "후속 관계가 있어 교인 배치를 취소할 수 없습니다.",
               );
           persist(id, db, false);
@@ -765,7 +891,18 @@ export function createChurchDemo(
         const set = listeners.get(id) ?? new Set();
         listeners.set(id, set);
         set.add(fn);
+        const now = new Date();
+        const midnight = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + 1,
+        );
+        const timer =
+          typeof window === "undefined"
+            ? undefined
+            : window.setTimeout(fn, midnight.getTime() - now.getTime() + 10);
         return () => {
+          if (timer !== undefined) window.clearTimeout(timer);
           set.delete(fn);
         };
       },
@@ -774,19 +911,33 @@ export function createChurchDemo(
       },
       async list(q) {
         q = { ...q };
-        const rows = query(q, "read");
-        await delay();
         authorize(q);
-        return rows;
+        await delay();
+        return query(q, "read");
       },
       async exportRows(q) {
         return query(q, "export");
       },
-      async write(q, values, revision) {
+      async write(q, values, revision, extra = {}) {
         const db = clone(database());
         const result = prepare(q, values, db.people, revision);
-        if (q.id === undefined) db.nextId++;
-        persist(id, db, false);
+        if (q.id === undefined) {
+          for (const f of db.identity.fields.filter(
+            (x) => x.mode === "required",
+          )) {
+            check(
+              f.writers.includes(role) && supports(f, extra[f.key]),
+              "필수 추가 필드 확인",
+            );
+            db.identity.values.push({
+              member: result,
+              key: f.key,
+              value: extra[f.key].trim(),
+            });
+          }
+          db.nextId++;
+        }
+        persist(id, db, !!values.group || !!values.department);
         return result;
       },
       async preview(next) {

@@ -3,6 +3,8 @@ import {
   correctHistory,
   historyTypes,
   historyColumns,
+  type Comparison,
+  type SessionSlot,
   type HistoryInput,
   type HistoryFilter,
   type HistoryType,
@@ -21,6 +23,7 @@ const labels: Record<string, string> = {
   REGISTERED: "등록",
   IN_PROGRESS: "진행",
   COMPLETED: "수료",
+  CANCELLED: "취소",
   DONE: "완료",
 };
 export function HistoryPanel({
@@ -107,8 +110,13 @@ function Timeline({
   const [review, stage] = useState<HistoryReview>(),
     [offset, move] = useState(0),
     [stat, scroll] = useState(0);
+  const [slots, schedule] = useState<SessionSlot[]>([]),
+    [comparison, compare] = useState<Comparison>();
+  const pct = (n: number | null) =>
+    n == null ? "—" : (n * 100).toFixed(1) + "%";
   const { version, churchId, archive, person } = q;
   const update = () => {
+    compare(undefined);
     edit({});
     pick(undefined);
     change("");
@@ -166,7 +174,7 @@ function Timeline({
   const statuses =
     kind === "attendance"
       ? ["PRESENT", "ABSENT", "LATE", "EXCUSED"]
-      : ["REGISTERED", "IN_PROGRESS", "COMPLETED", "DONE"];
+      : ["REGISTERED", "IN_PROGRESS", "COMPLETED", "DONE", "CANCELLED"];
   const index = filter.page ?? 0;
   const stats = Object.entries(page?.counts ?? {});
   const filters: [keyof HistoryFilter, string][] = [
@@ -224,6 +232,93 @@ function Timeline({
                 {page.unmarked !== undefined &&
                   " · 미등록 " + page.unmarked + "명"}
               </p>
+              {api.compare && page.compareAllowed && (
+                <details>
+                  <summary>개최 회차별 출석률 비교</summary>
+                  <p>
+                    시작일·조직 코드·모임·회차와 아래 원본 시스템을 확인한 후
+                    회차를 추가하세요. 기준일 소속 명부를 사용합니다.
+                  </p>
+                  <label>
+                    소속 원본 시스템
+                    <input
+                      value={system}
+                      onChange={(e) => {
+                        source(e.target.value);
+                        stage(undefined);
+                      }}
+                    />
+                  </label>
+                  <div className="hm-line">
+                    {[false, true].map((cancelled) => (
+                      <button
+                        key={String(cancelled)}
+                        disabled={
+                          !filter.start ||
+                          !filter.org ||
+                          !filter.session ||
+                          !filter.meeting ||
+                          !system
+                        }
+                        onClick={() => {
+                          compare(undefined);
+                          schedule([
+                            ...slots,
+                            {
+                              system,
+                              org: filter.org!,
+                              date: filter.start!,
+                              meeting: filter.meeting!,
+                              session: filter.session!,
+                              cancelled,
+                            },
+                          ]);
+                        }}
+                      >
+                        {cancelled ? "취소 회차 추가" : "개최 회차 추가"}
+                      </button>
+                    ))}
+                  </div>
+                  {slots.map((x, i) => (
+                    <p key={i}>
+                      {x.system} · {x.org} · {x.date} · {x.meeting} {x.session}{" "}
+                      {x.cancelled ? "취소" : "개최"}{" "}
+                      <button
+                        onClick={() => {
+                          compare(undefined);
+                          schedule(slots.filter((y) => y !== x));
+                        }}
+                      >
+                        빼기
+                      </button>
+                    </p>
+                  ))}
+                  <button
+                    disabled={!slots.length}
+                    onClick={() =>
+                      run(async () => {
+                        compare(undefined);
+                        compare(await api.compare!(q, slots));
+                      })
+                    }
+                  >
+                    정책 비교
+                  </button>
+                  {comparison && (
+                    <p>
+                      개최 {comparison.held} · 취소 {comparison.cancelled} ·
+                      대상 {comparison.eligible} · 출석 {comparison.PRESENT} ·
+                      지각 {comparison.LATE} · 결석 {comparison.ABSENT} ·
+                      사유결석 {comparison.EXCUSED} · 미등록{" "}
+                      {comparison.missing}
+                      <br />
+                      출석 / 기록 {pct(comparison.recordedRate)} · 출석과 지각 /
+                      전체 대상 {pct(comparison.heldRate)} · 사유결석 제외 시{" "}
+                      {pct(comparison.adjustedRate)}
+                    </p>
+                  )}
+                </details>
+              )}
               {Object.entries(page.units).map(([k, r]) => (
                 <span key={k} className="hm-badge">
                   {k} · {((100 * r.present) / r.recorded).toFixed(1)}%
@@ -412,7 +507,9 @@ function Timeline({
                         : k === "visibility"
                           ? ["PASTOR_ONLY", "ASSIGNED_ONLY", "MINISTRY_STAFF"]
                           : k === "staff"
-                            ? ["P1", "P2", "L1"]
+                            ? kind === "education"
+                              ? ["education", "P1", "P2", "L1"]
+                              : ["P1", "P2", "L1"]
                             : undefined;
                     const attrs = {
                       value: draft[k] ?? "",

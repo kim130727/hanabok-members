@@ -80,11 +80,34 @@ export type HistoryPage = {
   rate: { present: number; recorded: number };
   units: Record<string, { present: number; recorded: number }>;
   unmarked?: number;
+  compareAllowed?: boolean;
   canWrite: boolean;
   canImport: boolean;
   batches: string[];
 };
+export type SessionSlot = {
+  system: string;
+  org: string;
+  date: string;
+  meeting: string;
+  session: string;
+  cancelled: boolean;
+};
+export type Comparison = {
+  held: number;
+  cancelled: number;
+  eligible: number;
+  missing: number;
+  PRESENT: number;
+  LATE: number;
+  ABSENT: number;
+  EXCUSED: number;
+  recordedRate: number | null;
+  heldRate: number | null;
+  adjustedRate: number | null;
+};
 export interface HistoryPort {
+  compare?(q: Query, slots: SessionSlot[]): Promise<Comparison>;
   list(q: Query, filter: HistoryFilter): Promise<HistoryPage>;
   review(
     q: Query,
