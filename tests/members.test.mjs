@@ -20,13 +20,21 @@ const errorsJs = ts.transpileModule(errorsModSource, {
 }).outputText;
 const errorsDataUrl = "data:text/javascript;base64," + Buffer.from(errorsJs).toString("base64");
 
+const importSource = await readFile(new URL("../src/importBatch.ts", import.meta.url), "utf8");
+const importJs = ts.transpileModule(importSource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const importUrl = "data:text/javascript;base64," + Buffer.from(importJs).toString("base64");
+
 const demoMod = await loadTsModule("../demo/adapters/demo.ts", [
+  ['from "../../src/importBatch"', `from "${importUrl}"`],
   [/from "\.\.\/\.\.\/src\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
 ]);
 const firebaseMod = await loadTsModule("../demo/adapters/firebase.ts", [
   [/from "\.\.\/\.\.\/src\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
 ]);
 const hostAdapterMod = await loadTsModule("../src/adapters/hostAdapter.ts", [
+  ['from "../importBatch"', `from "${importUrl}"`],
   [/from "\.\.\/contracts\/errors"/g, `from "${errorsDataUrl}"`],
 ]);
 
@@ -340,4 +348,47 @@ test("org tree: root/child create, rename, multi-cell assignment, delete, and ro
   await pastor.deleteOrgNode(root.id);
   const after = await pastor.listOrgTree();
   assert.equal(after.some((n) => n.id === root.id || n.id === c1.id || n.id === c2.id), false);
+});
+
+test("H02: preflight has no writes, mixed rows retain numbers, replays do not duplicate", async () => {
+  const suite = createHanabokMembersDemoSuite();
+  const api = suite.workspaceForRole("PASTOR");
+  const count = async () => (await api.listMembers()).pagination.total;
+  const initial = await count();
+  const file = new File(['\uFEFF교적번호,이름\r\nA,"합성,가"\r\nB,합성나\r\n\nB,중복\nC,\n'], "test.csv");
+  const batch = await api.stageImport(file);
+  assert.equal(await count(), initial);
+  assert.deepEqual(batch.summary, {total_rows:4,valid_rows:2,duplicate_rows:1,error_rows:1});
+  assert.equal(batch.rows[3].row_number, 6);
+  assert.ok(batch.rows[3].errors.length);
+  assert.equal(batch.rows[0].name, "합성,가");
+  const other = await api.stageImport(file);
+  await assert.rejects(suite.workspaceForRole("MINISTER").applyImport(batch.id), /권한/);
+  assert.deepEqual(await api.applyImport(batch.id), {created:2,skipped:2});
+  await assert.rejects(api.applyImport(batch.id));
+  assert.deepEqual(await api.applyImport(other.id), {created:0,skipped:4});
+  assert.equal((await api.stageImport(file)).summary.valid_rows, 0);
+  assert.equal(await count(), initial + 2);
+  for (const csv of ["", "name\n", "name,성명\na,b", "name\n\"bad"]) {
+    await assert.rejects(api.stageImport(new File([csv],"x.csv")));
+  }
+  await assert.rejects(api.stageImport(new File([""],"x.xlsx")), /CSV/);
+});
+
+test("H02: reject empty or inconsistent host responses", async () => {
+  const file = new File(["name\na\nb"], "test.csv");
+  const summary = {total_rows:2,valid_rows:2,error_rows:0,duplicate_rows:0};
+  const host = (batch, result) => createHostMembersWorkspacePort(async () => result, {
+    fetchImpl: async () => Response.json({batch}), getCsrfToken: () => "",
+  });
+  for (const batch of [{}, {id:1,summary:{...summary,total_rows:0,valid_rows:0}},
+    {id:0,summary}, {id:1,summary:{...summary,error_rows:1}}, {id:1,summary,status:"FAILED"}]) {
+    await assert.rejects(host(batch).stageImport(file));
+  }
+  for (const result of [{}, {created:0,skipped:0}, {created:-1,skipped:2}, {created:1,skipped:0,ok:false}]) {
+    await assert.rejects(host({},result).applyImport(1));
+  }
+  const valid = host({id:1,summary,status:"STAGED"}, {created:2,skipped:0});
+  assert.equal((await valid.stageImport(file)).summary.valid_rows,2);
+  assert.equal((await valid.applyImport(1)).created,2);
 });
