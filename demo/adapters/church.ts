@@ -1,3 +1,4 @@
+import { migration, type Person, type Ledger } from "./migration";
 import {
   features,
   fields,
@@ -166,13 +167,6 @@ function validate(s: Settings, id: string) {
     );
   }
 }
-type Person = {
-  id: number;
-  revision: number;
-  adult: boolean;
-  values: Data;
-  status?: string;
-};
 type Entry = {
   id: number;
   person: number;
@@ -181,7 +175,11 @@ type Entry = {
   assigned: Role[];
 };
 type Version = Stamp & { config: Settings };
-type Database = { history: Version[]; people: Person[]; entries: Entry[] };
+type Database = Ledger & {
+  history: Version[];
+  entries: Entry[];
+  church: string;
+};
 function seed(id: string, history: Version[]): Database {
   const values = (n: number) => ({
     name: id + "-합성" + n,
@@ -214,7 +212,16 @@ function seed(id: string, history: Version[]): Database {
               : ["pastor", "leader"],
       })),
     );
-  return { history, people, entries };
+  return {
+    church: id,
+    history,
+    people,
+    entries,
+    nextId: 3,
+    revision: 0,
+    log: [],
+    maps: {},
+  };
 }
 function policy(s: Settings, role: Role) {
   const grant = clone(s.grants[role]);
@@ -263,34 +270,37 @@ export function createChurchDemo(
     listeners = new Map<string, Set<() => void>>();
   const notify = (id: string) => listeners.get(id)?.forEach((fn) => fn());
   let sessionCounter = 0;
-  const key = (id: string) => "hm-demo-settings-v1-" + id;
+  const key = (id: string) => "hm-synthetic-v2-" + id;
   function install(id: string, interrupt = false) {
     check(/^[A-Z]$/.test(id));
     if (stores.has(id)) return false;
     started.add(id);
     const saved = storage?.getItem(key(id));
-    const history: Version[] = saved
+    const db: Database = saved
       ? JSON.parse(saved)
-      : [
+      : seed(id, [
           {
             version: 1,
             by: "setup",
             at: new Date().toISOString(),
             config: defaults(id),
           },
-        ];
-    check(history.length);
-    history.forEach((v) => validate(v.config, id));
-    const db = seed(id, history);
+        ]);
+    check(db.church === id && db.history.length);
+    db.history.forEach((v) => validate(v.config, id));
     check(!interrupt, "설치 중단");
     stores.set(id, db);
     started.delete(id);
     return true;
   }
-  function persist(id: string, db: Database) {
-    storage?.setItem(key(id), JSON.stringify(db.history));
-    stores.set(id, db);
-    notify(id);
+  function persist(id: string, db: Database, settings = true) {
+    const before = stores.get(id)!;
+    const raw = storage?.getItem(key(id));
+    if (storage) current((raw ? JSON.parse(raw).revision : 0) === before.revision);
+    const next = { ...db, revision: before.revision + 1 };
+    storage?.setItem(key(id), JSON.stringify(next));
+    stores.set(id, next);
+    if (settings) notify(id);
   }
   function backup(id: string) {
     const db = clone(stores.get(id));
@@ -457,6 +467,7 @@ export function createChurchDemo(
       input: Data,
       people: Person[],
       revision?: number,
+      newId = database().nextId,
     ) {
       const creating = q.id === undefined;
       const { fields: rules, grant } = authorize(
@@ -504,7 +515,9 @@ export function createChurchDemo(
       if (grant.scope === "assigned")
         check(!("group" in input || "department" in input));
       const person: Person = {
-        id: old?.id ?? people.length + 1,
+        origin: old?.origin,
+        status: old?.status,
+        id: old?.id ?? newId,
         revision: (old?.revision ?? 0) + 1,
         values,
         adult: old?.adult ?? false,
@@ -525,6 +538,31 @@ export function createChurchDemo(
       return authorize(q, "create");
     }
     const port: ChurchPort & { close(): void } = {
+      migration: migration(
+        database,
+        (db) => persist(id, db, false),
+        (q, edit) => {
+          const p = importer(q);
+          if (edit) authorize(q, "edit");
+          return p.fields;
+        },
+        sessionKey,
+        () => {
+          const version = config().version + 1;
+          const initial = { ...defaults(id), version };
+          persist(
+            id,
+            seed(id, [
+              {
+                version,
+                by: sessionKey,
+                at: new Date().toISOString(),
+                config: initial,
+              },
+            ]),
+          );
+        },
+      ),
       sessionKey,
       churchId: id,
       close() {
@@ -553,8 +591,11 @@ export function createChurchDemo(
         return query(q, "export");
       },
       async write(q, values, revision) {
-        const db = database();
-        return prepare(q, values, db.people, revision);
+        const db = clone(database());
+        const result = prepare(q, values, db.people, revision);
+        if (q.id === undefined) db.nextId++;
+        persist(id, db, false);
+        return result;
       },
       async preview(next) {
         const before = manager();
@@ -626,9 +667,10 @@ export function createChurchDemo(
         const db = database(),
           temp = clone(db.people),
           rows = result.pending(identities());
+        let nextId = db.nextId;
         for (const v of rows) {
           const { status: _, ...values } = v;
-          prepare(q, values, temp);
+          prepare(q, values, temp, undefined, nextId++);
         }
         const outcome = checkedApply(
           {
@@ -637,7 +679,7 @@ export function createChurchDemo(
           },
           result.batch,
         );
-        db.people = temp;
+        persist(id, { ...db, people: temp, nextId }, false);
         pending.delete(batchId);
         return outcome;
       },

@@ -32,7 +32,7 @@ function loginForDemo(host: ReturnType<typeof createChurchDemo>, church: string,
 function DemoApp() {
   const [legacy, showLegacy] = useState(false);
   const [host] = useState(() => {
-    const demo = createChurchDemo(sessionStorage);
+    const demo = createChurchDemo(localStorage);
     demo.install("A");
     demo.install("B");
     return demo;

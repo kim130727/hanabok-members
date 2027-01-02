@@ -1,3 +1,4 @@
+import { MigrationPanel } from "./MigrationPanel";
 import { useEffect, useState, useRef } from "react";
 import { Settings2, Users, Archive } from "lucide-react";
 import {
@@ -489,6 +490,7 @@ function Records({
     [batch, review] = useState<ImportBatch>();
   const [message, report] = useState(""),
     [busy, lock] = useState(false);
+  const [limit, more] = useState(50);
   const live = useRef(false);
   const directory = feature === "directory",
     g = a.grant;
@@ -507,6 +509,7 @@ function Records({
   useEffect(() => {
     let valid = true;
     list([]);
+    more(50);
     port
       .list({
         churchId: a.churchId,
@@ -595,7 +598,7 @@ function Records({
       )}
       <div className="hm-grid">
         <div>
-          {rows.map((r) => (
+          {rows.slice(0, limit).map((r) => (
             <button
               className="hm-person"
               key={r.id}
@@ -610,6 +613,9 @@ function Records({
                 (r.values.group ? a.term + " " + r.values.group : "")}
             </button>
           ))}
+          {rows.length > limit && (
+            <button onClick={() => more(limit + 50)}>50명 더 보기</button>
+          )}
         </div>
         <div>
           {draft ? (
@@ -692,7 +698,10 @@ function Records({
           )}
         </div>
       </div>
-      {directory && g.create && a.management && (
+      {directory && g.create && a.management && port.migration && (
+        <MigrationPanel api={port.migration} q={q} refresh={reset} />
+      )}
+      {directory && g.create && a.management && !port.migration && (
         <details>
           <summary>CSV 일괄 등록</summary>
           <input

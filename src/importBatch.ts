@@ -9,13 +9,13 @@ const columns = new Map([
   ["전화번호", "phone"], ["휴대폰", "phone"], ["이메일", "email"], ["직분", "position"],
   ["상태", "status"], ["주소", "address"],
 ]);
-const statuses = new Map([
+export const statuses = new Map([
   ["재적", "ACTIVE"], ["등록교인", "ACTIVE"], ["새가족", "NEWCOMER"], ["휴면", "DORMANT"],
   ["이명", "TRANSFERRED"], ["별세", "DECEASED"], ["탈퇴", "WITHDRAWN"],
 ]);
 
 // Retain physical line numbers even for blank lines and quoted multiline cells.
-function csvRows(input: string) {
+export function csvRows(input: string, includeBlank = false) {
   const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const rows: { number: number; cells: string[] }[] = [];
   let cells: string[] = [], value = "", line = 1, start = 1;
@@ -31,7 +31,7 @@ function csvRows(input: string) {
       value = "";
       closed = false;
       if (c === "\n") {
-        if (cells.some(Boolean)) rows.push({ number: start, cells });
+        if (cells.some(Boolean) || (includeBlank && i < text.length)) rows.push({ number: start, cells });
         start = ++line;
         cells = [];
       }

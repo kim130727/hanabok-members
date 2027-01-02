@@ -100,6 +100,7 @@ export interface Query {
   id?: number;
 }
 export interface ChurchPort {
+  migration?: import("./migration").MigrationPort;
   readonly sessionKey: string;
   readonly churchId: string;
   subscribe(onChange: () => void): () => void;

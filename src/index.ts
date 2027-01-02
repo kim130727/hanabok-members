@@ -76,3 +76,4 @@ export type {
 } from "./contracts/workspace";
 
 export * from "./configuration";
+export * from "./migration";
