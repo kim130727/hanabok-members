@@ -65,7 +65,7 @@ function identityIndex(existing: Identity[]) {
   };
 }
 
-export async function reviewCsv(file: File, id: number, existing: Identity[]) {
+export async function reviewCsv(file: File, id: number, existing: Identity[], checkColumns?: (keys: readonly string[]) => void) {
   if (!/\.csv$/i.test(file.name)) throw new Error("이 환경에서는 UTF-8 CSV만 지원합니다.");
   const [header, ...records] = csvRows(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
   if (!header || !records.length) throw new Error("CSV 헤더와 데이터 행이 필요합니다.");
@@ -77,6 +77,7 @@ export async function reviewCsv(file: File, id: number, existing: Identity[]) {
       keys.some(key => !["name","member_no","phone","email","address","status","position"].includes(key))) {
     throw new Error(header.number + "행 헤더를 확인하세요. 성명 필수, 중복·미지원 열은 허용하지 않습니다.");
   }
+  checkColumns?.(keys);
   const duplicate = identityIndex(existing);
   const candidates: Fields[] = [];
   const summary = { total_rows: records.length, valid_rows: 0, duplicate_rows: 0, error_rows: 0 };

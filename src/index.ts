@@ -74,3 +74,5 @@ export type {
   UpdateMemberInput,
   UpsertAbundantLifeInput,
 } from "./contracts/workspace";
+
+export * from "./configuration";

@@ -1,3 +1,5 @@
+import { ConfiguredWorkspace } from "./ConfiguredWorkspace";
+import type { ChurchPort } from "../configuration";
 import { checkedApply, checkedBatch } from "../importBatch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -70,7 +72,14 @@ const GENDER_LABELS: Record<string, string> = {
   U: "-",
 };
 
-export function MembersWorkspace({
+export function MembersWorkspace(props: MembersWorkspaceProps | { configuration: ChurchPort }) {
+  if ("configuration" in props) {
+    return <ConfiguredWorkspace key={props.configuration.sessionKey} port={props.configuration} />;
+  }
+  return <LegacyWorkspace {...props} />;
+}
+
+function LegacyWorkspace({
   api,
   host,
   legacyProfileUrl,

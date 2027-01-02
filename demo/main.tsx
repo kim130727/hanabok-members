@@ -14,7 +14,56 @@ const DEMO_FONTS: ReadonlyArray<{ id: DemoFont; label: string }> = [
   { id: "script", label: "김정철필기" },
 ];
 
+import { createChurchDemo } from "./adapters/church";
+import { roles, type Role } from "../src";
+
+function loginForDemo(host: ReturnType<typeof createChurchDemo>, church: string, role: Role) {
+  const port = host.login(church, role);
+  if (new URLSearchParams(location.search).has("audit")) {
+    const list = port.list;
+    port.list = (query) => {
+      window.dispatchEvent(new CustomEvent("demo-query", { detail: query.feature }));
+      return list(query);
+    };
+  }
+  return port;
+}
+
 function DemoApp() {
+  const [legacy, showLegacy] = useState(false);
+  const [host] = useState(() => {
+    const demo = createChurchDemo(sessionStorage);
+    demo.install("A");
+    demo.install("B");
+    return demo;
+  });
+  const [current, change] = useState(() => loginForDemo(host, "A", "admin"));
+  const [role, choose] = useState<Role>("admin");
+  function login(church: string, next: Role) {
+    current.close();
+    choose(next);
+    change(loginForDemo(host, church, next));
+  }
+  if (legacy) return <><button onClick={() => showLegacy(false)}>설정 시연으로</button><LegacyApp /></>;
+  return (
+    <main className="hanabok-members hm-config">
+      <div className="hm-line">
+        <strong>하나복 교적 · 합성 시연</strong>
+        <select aria-label="교회 선택" value={current.churchId} onChange={e => login(e.target.value, role)}>
+          <option value="A">교회 A</option><option value="B">교회 B</option>
+        </select>
+        <select aria-label="시연 역할" value={role} onChange={e => login(current.churchId, e.target.value as Role)}>
+          {Object.entries(roles).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+        </select>
+        <button onClick={() => login(current.churchId, role)}>재로그인</button>
+        <button onClick={() => showLegacy(true)}>기존 시연</button>
+      </div>
+      <MembersWorkspace configuration={current} />
+    </main>
+  );
+}
+
+function LegacyApp() {
   const [suite, setSuite] = useState(() => createHanabokMembersDemoSuite());
   const [role, setRole] = useState<DemoRole>("PASTOR");
   const [view, setView] = useState<DemoView>("workspace");

@@ -24,7 +24,7 @@
   "scripts": {
     "dev": "vite --config vite.demo.config.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit && node --test tests/members.test.mjs",
+    "test": "tsc --noEmit && node --test --test-concurrency=1 tests/members.test.mjs tests/configuration.test.mjs",
     "build": "tsc -p tsconfig.build.json && vite build --config vite.lib.config.ts",
     "build:demo": "tsc --noEmit && vite build --config vite.demo.config.ts",
     "preview:demo": "vite preview --config vite.demo.config.ts --outDir dist-demo"

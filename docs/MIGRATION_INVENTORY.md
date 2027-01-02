@@ -91,3 +91,9 @@
 ## H-02 · 2027-01-02
 
 `src/importBatch.ts`의 검사와 중복 대조를 데모와 공유한다. `hostAdapter`와 `MembersWorkspace`에서 빈 결과를 차단한다. 추가 의존성 없음. [합성 검증 결과와 미검증 범위](FEATURE_PARITY.md#h-02--2027-01-02)를 참고한다.
+
+## H-05A · 2027-01-02
+
+- [교회 설정 포트](../src/configuration.ts)와 [설정 기반 화면](../src/components/ConfiguredWorkspace.tsx)을 선택적으로 연결했다. 기존 MembersWorkspacePort와 기존 시연은 유지한다.
+- [독립 합성 호스트](../demo/adapters/church.ts)에서만 설치·버전·복구와 역할 전환을 시험한다. 패키지에 시연 데이터나 역할 선택기를 포함하지 않는다.
+- [H-02 CSV 검사기](../src/importBatch.ts)에 선택적 열 검사를 추가했다. 실제 DB와 외부 파일 전환은 [인수 계획](../todo/External_Members_Migration_Plan_v1.0.md)을 따른다.
