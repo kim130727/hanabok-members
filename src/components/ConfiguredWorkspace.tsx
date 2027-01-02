@@ -1,3 +1,4 @@
+import { HistoryPanel } from "./HistoryPanel";
 import { RelationsPanel } from "./RelationsPanel";
 import { MigrationPanel } from "./MigrationPanel";
 import { useEffect, useState, useRef } from "react";
@@ -698,6 +699,13 @@ function Records({
           )}
         </div>
       </div>
+      {port.history && (!directory || selected) && (
+        <HistoryPanel
+          api={port.history}
+          access={a}
+          query={{ ...q, person: directory ? selected?.id : person }}
+        />
+      )}
       {directory &&
         port.relations &&
         a.grant.allowed.some((k) =>

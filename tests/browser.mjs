@@ -9,24 +9,228 @@ const server = await preview({
   configFile: "vite.demo.config.ts",
   preview: { host: "127.0.0.1", port: 4198, strictPort: true },
 });
+import { baseline, histories } from "./history-fixtures.mjs";
+const tabs = {
+  attendance: "출석",
+  education: "교육·양육",
+  visit: "심방",
+  counsel: "상담",
+};
+const pick8 = (p, label, v) =>
+  p.getByLabel(label, { exact: true }).selectOption(v);
+const submitSettings = async (p) => {
+  await button(p, "변경 미리보기").click();
+  await button(p, "설정 저장").click();
+  await button(p, "교인 명부").waitFor();
+};
+async function assign8(p, org) {
+  await button(p, "교회 설정").click();
+  await pick8(p, "권한 설정 역할", "pastor");
+  await p.getByLabel("담당 조직", { exact: true }).fill(org);
+  await submitSettings(p);
+}
+async function open8(p, kind) {
+  await button(p, tabs[kind]).click();
+  await p.getByText(tabs[kind] + " 이력", { exact: true }).click();
+}
+async function send8(p, kind, text, count, system = "sample") {
+  await open8(p, kind);
+  await p.getByLabel("이력 원본 시스템").fill(system);
+  await p.getByLabel("이력 파일").setInputFiles({
+    name: "synthetic.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(text),
+  });
+  await button(p, "이력 사전 검사").click();
+  await button(p, "이력 반영 승인").click();
+  await p
+    .getByText("이력 " + count + "건 저장 완료", { exact: true })
+    .waitFor();
+  await p.getByText("조회 결과 " + count + "건", { exact: true }).waitFor();
+}
+const header8 = "기록ID,성도ID,일자,담당자ID,";
+const care8 = (member, extra = "") =>
+  header8 +
+  "공개범위,제목,본문" +
+  (extra ? ",심방유형" : "") +
+  "\nR," +
+  member +
+  ",2025-03-02,P1,ASSIGNED_ONLY,TAG0,SYN0" +
+  extra;
+async function work8(p) {
+  await assign8(p, "U4");
+  await send8(
+    p,
+    "attendance",
+    header8 + "조직ID,모임,회차,상태\nR,0001,2025-03-02,P1,B,주일,1,결석",
+    1,
+  );
+  await send8(
+    p,
+    "education",
+    header8 + "과정코드,과정명,기수,상태\nR,0001,2025-03-02,P1,C,기초,1,진행",
+    1,
+  );
+  await button(p, "교인 명부").click();
+  await p.getByLabel("명부 검색", { exact: true }).fill("시연갑");
+  await button(p, "시연갑").click();
+  await p.getByText("관계·소속 이력", { exact: true }).click();
+  await p.getByText(/세대주 시연갑 · 배우자/).waitFor();
+  await p.getByText("교적카드 이력", { exact: true }).click();
+  const correct = async (state) => {
+    await button(p, "상태 정정").click();
+    await pick8(p, "변경 값", state);
+    await p.getByLabel("정정 사유").fill("합성 정정");
+    await button(p, "정정 저장").click();
+    await p.getByText(new RegExp("→ " + state)).waitFor();
+  };
+  await correct("PRESENT");
+  await pick8(p, "이력 유형", "education");
+  await correct("COMPLETED");
+  await p.reload();
+  await open8(p, "education");
+  await p.getByText(/→ COMPLETED/).waitFor();
+  await p.getByLabel("직접 입력", { exact: true }).check();
+  for (const [k, v] of Object.entries({
+    기록ID: "E2",
+    성도ID: "0001",
+    일자: "2026-01-04",
+    과정코드: "C",
+    과정명: "기초",
+    기수: "2",
+  })) {
+    await p.getByLabel("입력 " + k, { exact: true }).fill(v);
+  }
+  await pick8(p, "입력 담당자ID", "P1");
+  await pick8(p, "입력 상태", "REGISTERED");
+  await button(p, "이력 사전 검사").click();
+  await button(p, "이력 반영 승인").click();
+  await p.getByText("조회 결과 2건", { exact: true }).waitFor();
+
+  await pick8(p, "시연 역할", "pastor");
+  await send8(p, "visit", care8("0001", ",방문"), 1);
+  await p.getByText(/방문 SYN0/).waitFor();
+  await send8(p, "counsel", care8("0001"), 1);
+  const observer = await p.context().newPage();
+  await observer.route("**/*", (r) =>
+    r
+      .request()
+      .url()
+      .startsWith(origin + "/")
+      ? r.continue()
+      : r.abort(),
+  );
+  observer.setDefaultTimeout(9000);
+  await observer.goto(origin);
+  await pick8(observer, "시연 역할", "pastor");
+  await open8(observer, "counsel");
+  await observer.getByText("SYN0", { exact: true }).waitFor();
+  await button(p, "담당자 변경").click();
+  await pick8(p, "변경 값", "P2");
+  await p.getByLabel("정정 사유").fill("합성 이관");
+  await button(p, "정정 저장").click();
+  await p.getByText("조회 결과 0건", { exact: true }).waitFor();
+  assert.equal(await p.getByText(/SYN0|TAG0/).count(), 0);
+  await observer.getByText("조회 결과 0건", { exact: true }).waitFor();
+  assert.equal(await observer.getByLabel("시연 역할").inputValue(), "pastor");
+  assert.equal(await observer.getByText(/SYN0|TAG0/).count(), 0);
+  await observer.close();
+  await pick8(p, "합성 담당자", "P2");
+  await open8(p, "counsel");
+  await p.getByText("SYN0", { exact: true }).waitFor();
+  await pick8(p, "시연 역할", "admin");
+  await button(p, "교회 설정").click();
+  await pick8(p, "상담 상태", "off");
+  await submitSettings(p);
+  await pick8(p, "시연 역할", "pastor");
+  await button(p, "교인 명부").waitFor();
+  assert.equal(await button(p, "상담").count(), 0);
+  assert.equal(await p.getByText(/SYN0|TAG0/).count(), 0);
+}
+async function large8(browser) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 844 } });
+  p.setDefaultTimeout(20000);
+  await p.route("**/*", (r) =>
+    r
+      .request()
+      .url()
+      .startsWith(origin + "/")
+      ? r.continue()
+      : r.abort(),
+  );
+  await p.goto(origin);
+  const input = baseline(),
+    sources = histories();
+  await p.getByText("CSV · XLSX 이관", { exact: true }).click();
+  await p.getByLabel("합성 파일").setInputFiles({
+    name: "list.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(input.directory),
+  });
+  await p.getByText(/반영 가능 1000건/).waitFor();
+  await button(p, "신규만 전체 선택").click();
+  await button(p, "선택 1000건 반영 승인").click();
+  await p.getByText("1002건", { exact: true }).waitFor();
+  await enable(p);
+  for (const [i, text] of input.relations.entries())
+    await uploadRelations(p, text, [1000, 5, 1700][i]);
+  await assign8(p, "U1001");
+  const metrics = () =>
+    p.evaluate(() => [
+      performance.timeOrigin + performance.now(),
+      performance.memory?.usedJSHeapSize,
+      localStorage.getItem("hm-synthetic-v2-A")?.length,
+    ]);
+  const before = await metrics();
+  for (const [kind, who, text] of sources) {
+    if (who !== "admin") {
+      await pick8(p, "시연 역할", "pastor");
+      await pick8(p, "합성 담당자", who);
+    }
+    await send8(p, kind, text, text.split("\n").length - 1);
+    assert.equal(await p.locator("article").count(), 20);
+  }
+  const after = await metrics();
+  await p.reload();
+  await open8(p, "attendance");
+  await p.getByText("조회 결과 10000건", { exact: true }).waitFor();
+  const end = await metrics();
+  console.log(
+    "Chrome large timings",
+    Math.round(after[0] - before[0]),
+    Math.round(end[0] - after[0]),
+    "heap_delta_MiB",
+    Math.round((after[1] - before[1]) / 1048576),
+    "stored_chars",
+    after[2],
+  );
+  await p.close();
+}
+
 const origin = "http://127.0.0.1:4198";
 const button = (p, name) => p.getByRole("button", { name, exact: true });
 async function enable(p) {
   await button(p, "교회 설정").click();
-  for (const k of ["가정", "목장", "부서·조직"])
+  for (const k of [
+    "가정",
+    "목장",
+    "부서·조직",
+    "출석",
+    "교육·양육",
+    "심방",
+    "상담",
+  ])
     await p.getByLabel(k + " 상태", { exact: true }).selectOption("enabled");
   await button(p, "변경 미리보기").click();
   await button(p, "설정 저장").click();
   await p.getByText("관계·소속 이력", { exact: true }).click();
 }
 async function uploadRelations(p, text, count) {
-  await p
-    .getByLabel("관계 파일", { exact: true })
-    .setInputFiles({
-      name: "links.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(text),
-    });
+  await p.getByLabel("관계 파일", { exact: true }).setInputFiles({
+    name: "links.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(text),
+  });
   await button(p, "관계 사전 검사").click();
   await button(p, "관계 반영 승인").click();
   await p
@@ -303,10 +507,13 @@ try {
     await page.getByText(/세대주 시연갑 · 배우자/).waitFor();
     await fit();
 
+    await work8(page);
+    await fit();
     assert.deepEqual(errors, []);
     console.log("Chrome", width, "PASS");
     await context.close();
   }
+  if (process.env.H05D_LARGE) await large8(browser);
   await browser.close();
   browser = undefined;
   // A fresh, test-only profile can also verify a cold browser restart.
@@ -362,6 +569,26 @@ try {
         await p.getByText(/세대주 재접속 · 세대주/).waitFor();
         assert.equal(await p.locator("article p").count(), 1);
 
+        if (initial) {
+          await send8(
+            p,
+            "attendance",
+            header8 + "모임,회차,상태\nR,01,2025-03-02,P1,주일,1,출석",
+            1,
+          );
+          await pick8(p, "시연 역할", "pastor");
+          await send8(p, "counsel", care8("1"), 1, "@local");
+        } else {
+          await open8(p, "attendance");
+          await p.getByText("조회 결과 1건", { exact: true }).waitFor();
+          await pick8(p, "시연 역할", "pastor");
+          await open8(p, "counsel");
+          await p.getByText("SYN0", { exact: true }).waitFor();
+          await pick8(p, "합성 담당자", "P2");
+          await open8(p, "counsel");
+          await p.getByText("조회 결과 0건", { exact: true }).waitFor();
+          await pick8(p, "시연 역할", "admin");
+        }
         if (!initial) {
           await p.getByText("CSV · XLSX 이관", { exact: true }).click();
           await p.getByRole("button", { name: "행 대응표" }).click();

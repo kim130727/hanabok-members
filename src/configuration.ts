@@ -100,6 +100,7 @@ export interface Query {
   id?: number;
 }
 export interface ChurchPort {
+  history?: import("./history").HistoryPort;
   relations?: import("./relations").RelationPort;
   migration?: import("./migration").MigrationPort;
   readonly sessionKey: string;

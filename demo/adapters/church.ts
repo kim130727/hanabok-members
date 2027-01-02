@@ -1,3 +1,10 @@
+import {
+  historyPort,
+  packJournal,
+  unpackJournal,
+  protectLinks,
+  type Journal,
+} from "./history";
 import { localDate } from "../../src/relations";
 import {
   membersAt,
@@ -185,6 +192,7 @@ type Entry = {
 type Version = Stamp & { config: Settings };
 type Database = Ledger & {
   graph?: Graph;
+  journal?: Journal;
   history: Version[];
   entries: Entry[];
   church: string;
@@ -278,12 +286,20 @@ export function createChurchDemo(
     started = new Set<string>(),
     listeners = new Map<string, Set<() => void>>();
   const notify = (id: string) => listeners.get(id)?.forEach((fn) => fn());
+  const changes = new Map<string, Set<() => void>>();
   let sessionCounter = 0;
   const key = (id: string) => "hm-synthetic-v2-" + id;
   function install(id: string, interrupt = false) {
     check(/^[A-Z]$/.test(id));
     if (stores.has(id)) return false;
     started.add(id);
+    const db = loadSynthetic(id);
+    check(!interrupt, "설치 중단");
+    stores.set(id, db);
+    started.delete(id);
+    return true;
+  }
+  function loadSynthetic(id: string) {
     const saved = storage?.getItem(key(id));
     const db: Database = saved
       ? JSON.parse(saved)
@@ -295,12 +311,51 @@ export function createChurchDemo(
             config: defaults(id),
           },
         ]);
+    if (db.journal)
+      db.journal = unpackJournal(
+        db.journal as unknown as ReturnType<typeof packJournal>,
+      );
     check(db.church === id && db.history.length);
     db.history.forEach((v) => validate(v.config, id));
-    check(!interrupt, "설치 중단");
-    stores.set(id, db);
-    started.delete(id);
-    return true;
+    return db;
+  }
+  // Refresh only this church. Keep the local principal, and discard stale detail views.
+  function sync(storageKey: string | null) {
+    if (!storage) return;
+    for (const [id, before] of stores) {
+      if (storageKey !== null && storageKey !== key(id)) continue;
+      const after = loadSynthetic(id);
+      if (after.revision === before.revision) continue;
+      stores.set(id, after);
+      if (
+        after.history.at(-1)?.version !== before.history.at(-1)?.version ||
+        JSON.stringify(after.graph) !== JSON.stringify(before.graph) ||
+        JSON.stringify(after.people) !== JSON.stringify(before.people)
+      ) {
+        notify(id);
+        continue;
+      }
+      // No record content is included in the invalidation signal.
+      const relevant = (db: Database, actor: string) =>
+        db.journal?.flatMap((batch) => {
+          if (batch.cancelled) return [];
+          return batch.rows.filter((row) =>
+            batch.kind === "visit" || batch.kind === "counsel"
+              ? !row.sealed && row.staff === actor
+              : true,
+          );
+        }) ?? [];
+      for (const actor of ["admin", "clerk", "P1", "P2", "L1"]) {
+        const handlers = changes.get(id + ":" + actor);
+        if (
+          handlers?.size &&
+          JSON.stringify(relevant(before, actor)) !==
+            JSON.stringify(relevant(after, actor))
+        ) {
+          handlers.forEach((fn) => fn());
+        }
+      }
+    }
   }
   function persist(id: string, db: Database, settings = true) {
     const before = stores.get(id)!;
@@ -308,7 +363,12 @@ export function createChurchDemo(
     if (storage)
       current((raw ? JSON.parse(raw).revision : 0) === before.revision);
     const next = { ...db, revision: before.revision + 1 };
-    storage?.setItem(key(id), JSON.stringify(next));
+    storage?.setItem(
+      key(id),
+      JSON.stringify(
+        db.journal ? { ...next, journal: packJournal(db.journal) } : next,
+      ),
+    );
     stores.set(id, next);
     if (settings) notify(id);
   }
@@ -338,8 +398,17 @@ export function createChurchDemo(
     id: string,
     role: Role,
     delay: () => Promise<void> = async () => {},
+    pastorId: "P1" | "P2" = "P1",
   ) {
     check(stores.has(id) && roleKeys.includes(role));
+    check(pastorId === "P1" || pastorId === "P2");
+    const actor =
+      role === "pastor" ? pastorId : role === "leader" ? "L1" : role;
+    const historyListeners = () => changes.get(id + ":" + actor);
+    const invalidate = (actors: string[]) =>
+      actors.forEach((who) =>
+        changes.get(id + ":" + who)?.forEach((fn) => fn()),
+      );
     const sessionKey = id + "-" + role + "-" + ++sessionCounter;
     let active = true,
       serial = 0;
@@ -440,7 +509,7 @@ export function createChurchDemo(
             if (e.person !== p.id || e.feature !== q.feature) continue;
             if (
               ["counsel", "visit"].includes(e.feature) &&
-              !e.assigned.includes(role)
+              (!e.assigned.includes(role) || actor === "P2")
             )
               continue;
             rows.push({
@@ -607,9 +676,30 @@ export function createChurchDemo(
       return authorize(q, "create");
     }
     const port: ChurchPort & { close(): void } = {
-      relations: relations(
+      history: historyPort(
         database,
         (db) => persist(id, db, false),
+        (q) => authorize(q).grant,
+        actor,
+        role,
+        delay,
+        (fn) => {
+          const set = historyListeners() ?? new Set<() => void>();
+          changes.set(id + ":" + actor, set);
+          set.add(fn);
+          return () => {
+            set.delete(fn);
+          };
+        },
+        invalidate,
+      ),
+      relations: relations(
+        database,
+        (db) => {
+          protectLinks(db);
+          persist(id, db, false);
+          invalidate(["P1", "P2", "L1", "clerk", "admin"]);
+        },
         (q, write) => {
           check(q.feature === "directory" && !q.archive && q.id === undefined);
           const a = authorize(q);
@@ -633,6 +723,7 @@ export function createChurchDemo(
       migration: migration(
         database,
         (db) => {
+          protectLinks(db);
           const retained = new Set(db.people.map((p) => p.id));
           for (const p of database().people)
             if (!retained.has(p.id))
@@ -789,6 +880,7 @@ export function createChurchDemo(
   }
   return {
     install,
+    sync,
     login,
     backup,
     state: (id: string) =>

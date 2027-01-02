@@ -109,3 +109,7 @@
 - [선택형 관계 포트](../src/relations.ts)와 [교적카드·기준일 조회](../src/components/RelationsPanel.tsx)를 구성했다. 기존 포트에서 관계 기능을 제공하지 않으면 새 화면을 열지 않는다.
 - [교회별 합성 어댑터](../demo/adapters/church.ts)는 H-05B 원본 대응과 저장 방식을 유지하고 [관계 이력](../demo/adapters/relations.ts)을 추가한다. [파일 리더](../demo/adapters/source.ts)의 ExcelJS 지연 로딩을 재사용한다.
 - [이관 규칙과 후속 인수](../todo/External_Members_Migration_Plan_v1.0.md)에서 성도·세대·조직 키를 확인한다. H-05D의 출석 회차·목양 담당자·교육 상태를 관계 자료에서 자동 추정하지 않는다.
+
+## H-05D · 2027-01-02
+
+[이력 포트](../src/history.ts)를 선택적으로 추가했다. [기존 화면](../src/components/ConfiguredWorkspace.tsx)에 통합한 [이력 패널](../src/components/HistoryPanel.tsx)은 허용된 유형만 선택하고 20행씩 조회한다. H-05B 파일 리더와 H-05C 관계 원장을 [합성 어댑터](../demo/adapters/history.ts)에서 재사용했다. 시연 계정과 합성 자료는 패키지 밖에 둔다. [후속 계약](../todo/README.md) 확정 전에는 운영 API 성공을 가정하지 않는다.

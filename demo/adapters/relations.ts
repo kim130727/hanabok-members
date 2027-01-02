@@ -807,3 +807,64 @@ export function relations<T extends DB>(
     },
   };
 }
+
+// Reuse the same half-open intervals and stable organization/household IDs as the card.
+export function historicalLinks(db: DB) {
+  const rows = materialize(graph(db));
+  const units = groupBy(
+    rows.filter((r) => r.kind === "org"),
+    code,
+  );
+  const people = groupBy(
+    rows.filter((r) => r.kind === "seat" || r.kind === "family"),
+    (r) => String(r.person),
+  );
+  return {
+    resolveMember: new Map(db.people.map((p) => [resolve(p), p])),
+    member(system: string, source: string) {
+      return this.resolveMember.get(key(system, source));
+    },
+    resolve(
+      system: string,
+      id: number,
+      day: string,
+      org?: string,
+      home?: string,
+    ) {
+      const links = people.get(String(id)) ?? [];
+      const unit = org
+        ? units.get(key(system, org))?.find((x) => live(x, day))
+        : undefined;
+      return {
+        unit:
+          unit &&
+          links.some(
+            (r) => r.kind === "seat" && r.uid === unit.uid && live(r, day),
+          )
+            ? unit.uid
+            : undefined,
+        household: home
+          ? links.find(
+              (r) =>
+                r.kind === "family" &&
+                r.system === system &&
+                r.home === home &&
+                live(r, day),
+            )?.uid
+          : undefined,
+      };
+    },
+    roster(system: string, org: string, day: string) {
+      const unit = units.get(key(system, org))?.find((x) => live(x, day));
+      return new Set(
+        unit
+          ? rows
+              .filter(
+                (x) => x.kind === "seat" && x.uid === unit.uid && live(x, day),
+              )
+              .map((x) => x.person!)
+          : [],
+      );
+    },
+  };
+}
